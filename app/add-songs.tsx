@@ -1,5 +1,5 @@
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
-import { faTrashCan, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faArrowUp, faLock, faMinus, faPlus, faTrashCan, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,26 +14,40 @@ import {
 	TextInput,
 } from 'react-native';
 
+import { sectionTitle, sectionTranslationKey } from '../components/sectionNames';
 import { Text, View } from '../components/Themed';
+import { useUpgradePrompt } from '../components/UpgradePrompt';
 import Colors from '../constants/Colors';
 import useColorScheme from '../hooks/useColorScheme';
 import {
+	ArrangementEntry,
 	Chord,
 	ChordAccidental,
 	ChordExtension,
 	ChordQuality,
 	ChordRoot,
 	formatChord,
-	Song,
+	KeyMode,
+	SongSection,
+	TimeSignature,
 } from '../models/chords';
-import { SongSections } from '../models/enums';
-import { data_Songs } from '../state/data';
+import { predefinedSectionTypes, SongSections } from '../models/enums';
+import { songService } from '../services';
+import { Features, isPremiumFeatureError } from '../services/premium';
+import { SongInput } from '../services/songService';
+import { useLibrary } from '../state/hooks';
+import { usePremium } from '../state/PremiumProvider';
 
 interface SectionDraft {
 	key: number;
+	id: string;
 	label: SongSections[];
+	customName?: string;
 	chords: Chord[];
 	notes: string;
+	/** null when the bar lines are not known; otherwise one flag per chord, true when a bar ends after it. */
+	barEnds: boolean[] | null;
+	repeat: number;
 }
 
 interface ChordEditorTarget {
@@ -46,65 +60,131 @@ interface ChordDraft {
 	accidental?: ChordAccidental;
 	quality?: ChordQuality;
 	extension?: ChordExtension;
+	bassRoot?: ChordRoot;
+	bassAccidental?: ChordAccidental;
+	beats?: string;
 }
-
-const sectionTypes = [
-	SongSections.Verse,
-	SongSections.Chorus,
-	SongSections.Intro,
-	SongSections.Outro,
-	SongSections.Bridge,
-	SongSections.Instrumental,
-	SongSections.Interlude,
-	SongSections.PreChorus,
-];
 
 const chordRoots: ChordRoot[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 const chordAccidentals: ChordAccidental[] = ['♯', '♭'];
-const chordQualities: ChordQuality[] = ['min', 'maj', 'add', 'sus'];
-const chordExtensions: ChordExtension[] = ['2', '4', '♭5', '6', '7', '9', '13'];
+const chordQualities: ChordQuality[] = ['min', 'maj', 'add', 'sus', 'dim', 'aug'];
+const chordExtensions: ChordExtension[] = ['2', '4', '♭5', '6', '7', '9', '11', '13'];
+const beatOptions = ['1', '2', '3', '4', '5', '6', '7', '8'];
+const keyModes: KeyMode[] = ['major', 'minor'];
+const timeSignatures: TimeSignature[] = [
+	{ beats: 2, unit: 4 },
+	{ beats: 3, unit: 4 },
+	{ beats: 4, unit: 4 },
+	{ beats: 5, unit: 4 },
+	{ beats: 6, unit: 8 },
+	{ beats: 7, unit: 8 },
+	{ beats: 12, unit: 8 },
+];
+
+function formatTimeSignature(timeSignature: TimeSignature) {
+	return `${timeSignature.beats}/${timeSignature.unit}`;
+}
 
 function emptyChordDraft(): ChordDraft {
 	return { root: null };
+}
+
+let sectionIdCounter = 0;
+function newSectionId() {
+	sectionIdCounter += 1;
+	return `s-${Date.now().toString(36)}-${sectionIdCounter}`;
+}
+
+function emptySection(key: number): SectionDraft {
+	return { key, id: newSectionId(), label: [SongSections.Verse], chords: [], notes: '', barEnds: null, repeat: 1 };
+}
+
+function sectionToDraft(section: SongSection, key: number): SectionDraft {
+	return {
+		key,
+		id: section.id,
+		label: [...section.label],
+		customName: section.customName,
+		chords: section.chords.map((chord) => ({ ...chord })),
+		notes: section.notes ?? '',
+		barEnds: barEndsFromMeasures(section.chords.length, section.measures),
+		repeat: section.repeat ?? 1,
+	};
+}
+
+function barEndsFromMeasures(chordCount: number, measures?: number[]): boolean[] | null {
+	if (!measures || measures.reduce((sum, count) => sum + count, 0) !== chordCount) {
+		return null;
+	}
+	const barEnds = new Array<boolean>(chordCount).fill(false);
+	let position = 0;
+	for (const count of measures) {
+		position += count;
+		barEnds[position - 1] = true;
+	}
+	return barEnds;
+}
+
+function measuresFromBarEnds(barEnds: boolean[]): number[] {
+	const measures: number[] = [];
+	let count = 0;
+	barEnds.forEach((endsBar, index) => {
+		count += 1;
+		if (endsBar || index === barEnds.length - 1) {
+			measures.push(count);
+			count = 0;
+		}
+	});
+	return measures;
 }
 
 export default function AddSongsScreen() {
 	const { t } = useTranslation();
 	const { id: editIdParam } = useLocalSearchParams<{ id?: string }>();
 	const editId = editIdParam ? Number(editIdParam) : undefined;
-	const editingSong = editId === undefined ? undefined : data_Songs.find((song) => song.id === editId);
+	const { songs, customSectionTypes } = useLibrary();
+	const editingSong = editId === undefined ? undefined : songs.find((song) => song.id === editId);
+	const { hasFeature } = usePremium();
+	const { promptUpgrade, upgradePrompt } = useUpgradePrompt();
 	const colorScheme = useColorScheme();
 	const colors = Colors[colorScheme];
 	const [name, setName] = useState('');
 	const [artist, setArtist] = useState('');
 	const [notes, setNotes] = useState('');
+	const [keyRoot, setKeyRoot] = useState<ChordRoot | null>(null);
+	const [keyAccidental, setKeyAccidental] = useState<ChordAccidental | undefined>();
+	const [keyMode, setKeyMode] = useState<KeyMode>('major');
+	const [timeSignature, setTimeSignature] = useState<string | null>(null);
+	const [tempo, setTempo] = useState('');
+	const [arrangement, setArrangement] = useState<ArrangementEntry[]>([]);
 	const nextSectionKey = useRef(2);
-	const [sections, setSections] = useState<SectionDraft[]>([
-		{ key: 1, label: [SongSections.Verse], chords: [], notes: '' },
-	]);
+	const [sections, setSections] = useState<SectionDraft[]>([emptySection(1)]);
 	const [chordEditorTarget, setChordEditorTarget] = useState<ChordEditorTarget | null>(null);
 	const [chordDraft, setChordDraft] = useState<ChordDraft>(emptyChordDraft());
+	const [newTypeFor, setNewTypeFor] = useState<number | null>(null);
+	const [newTypeName, setNewTypeName] = useState('');
 	const canSave =
 		name.trim().length > 0 &&
 		artist.trim().length > 0 &&
 		sections.length > 0 &&
-		sections.every((section) => section.label.length > 0 && section.chords.length > 0);
+		sections.every((section) => (section.label.length > 0 || !!section.customName) && section.chords.length > 0);
 
 	useFocusEffect(
 		useCallback(() => {
-			const song = editId === undefined ? undefined : data_Songs.find((item) => item.id === editId);
+			const song = editId === undefined ? undefined : songService.getSong(editId);
 			setName(song?.name ?? '');
 			setArtist(song?.artist ?? '');
 			setNotes(song?.notes ?? '');
+			setKeyRoot(song?.originalKey?.root ?? null);
+			setKeyAccidental(song?.originalKey?.accidental);
+			setKeyMode(song?.originalKey?.mode ?? 'major');
+			setTimeSignature(song?.timeSignature ? formatTimeSignature(song.timeSignature) : null);
+			setTempo(song?.tempo ? String(song.tempo) : '');
+			setArrangement(song?.arrangement ? song.arrangement.map((entry) => ({ ...entry })) : []);
 			setSections(
 				song
-					? song.sections.map((section, index) => ({
-							key: index + 1,
-							label: [...section.label],
-							chords: section.chords.map((chord) => ({ ...chord })),
-							notes: section.notes ?? '',
-						}))
-					: [{ key: 1, label: [SongSections.Verse], chords: [], notes: '' }],
+					? song.sections.map((section, index) => sectionToDraft(section, index + 1))
+					: [emptySection(1)],
 			);
 			nextSectionKey.current = (song?.sections.length ?? 1) + 1;
 			setChordEditorTarget(null);
@@ -118,10 +198,12 @@ export default function AddSongsScreen() {
 
 	function addSection() {
 		const key = nextSectionKey.current++;
-		setSections((current) => [
-			...current,
-			{ key, label: [SongSections.Verse], chords: [], notes: '' },
-		]);
+		setSections((current) => [...current, emptySection(key)]);
+	}
+
+	function removeSection(section: SectionDraft) {
+		setSections((current) => current.filter((item) => item.key !== section.key));
+		setArrangement((current) => current.filter((entry) => entry.sectionId !== section.id));
 	}
 
 	function toggleSectionType(sectionKey: number, type: SongSections) {
@@ -132,8 +214,83 @@ export default function AddSongsScreen() {
 
 			return {
 				...section,
-				label: sectionTypes.filter((label) => labels.includes(label)),
+				label: predefinedSectionTypes.filter((label) => labels.includes(label)),
 			};
+		});
+	}
+
+	function toggleCustomType(sectionKey: number, type: string) {
+		updateSection(sectionKey, (section) => ({
+			...section,
+			customName: section.customName === type ? undefined : type,
+		}));
+	}
+
+	function openNewSectionType(sectionKey: number) {
+		if (!hasFeature(Features.CUSTOM_SECTIONS)) {
+			promptUpgrade(Features.CUSTOM_SECTIONS);
+			return;
+		}
+		setNewTypeName('');
+		setNewTypeFor(sectionKey);
+	}
+
+	async function saveNewSectionType() {
+		const sectionKey = newTypeFor;
+		if (sectionKey === null || !newTypeName.trim()) {
+			return;
+		}
+		try {
+			const type = await songService.addCustomSectionType(newTypeName);
+			updateSection(sectionKey, (section) => ({ ...section, customName: type }));
+			setNewTypeFor(null);
+		} catch (error) {
+			setNewTypeFor(null);
+			if (isPremiumFeatureError(error)) {
+				promptUpgrade(error.featureId);
+			} else {
+				throw error;
+			}
+		}
+	}
+
+	function toggleBarLines(sectionKey: number) {
+		updateSection(sectionKey, (section) => ({
+			...section,
+			// Turning bar lines on starts with one chord per bar.
+			barEnds: section.barEnds ? null : section.chords.map(() => true),
+		}));
+	}
+
+	function toggleBarEnd(sectionKey: number, chordIndex: number) {
+		updateSection(sectionKey, (section) => ({
+			...section,
+			barEnds: section.barEnds?.map((endsBar, index) => (index === chordIndex ? !endsBar : endsBar)) ?? null,
+		}));
+	}
+
+	function changeSectionRepeat(sectionKey: number, change: number) {
+		updateSection(sectionKey, (section) => ({ ...section, repeat: Math.max(1, Math.min(16, section.repeat + change)) }));
+	}
+
+	function addToArrangement(sectionId: string) {
+		setArrangement((current) => [...current, { sectionId }]);
+	}
+
+	function changeArrangementRepeat(index: number, change: number) {
+		setArrangement((current) =>
+			current.map((entry, i) =>
+				i === index ? { ...entry, repeat: Math.max(1, Math.min(16, (entry.repeat ?? 1) + change)) } : entry,
+			),
+		);
+	}
+
+	function moveArrangementEntryUp(index: number) {
+		if (index === 0) return;
+		setArrangement((current) => {
+			const next = [...current];
+			[next[index - 1], next[index]] = [next[index], next[index - 1]];
+			return next;
 		});
 	}
 
@@ -141,7 +298,19 @@ export default function AddSongsScreen() {
 		const section = sections.find((item) => item.key === sectionKey);
 		const chord = chordIndex === undefined ? undefined : section?.chords[chordIndex];
 
-		setChordDraft(chord ? { ...chord } : emptyChordDraft());
+		setChordDraft(
+			chord
+				? {
+					root: chord.root,
+					accidental: chord.accidental,
+					quality: chord.quality,
+					extension: chord.extension,
+					bassRoot: chord.bass?.root,
+					bassAccidental: chord.bass?.accidental,
+					beats: chord.beats ? String(chord.beats) : undefined,
+				}
+				: emptyChordDraft(),
+		);
 		setChordEditorTarget({ sectionKey, chordIndex });
 	}
 
@@ -154,7 +323,7 @@ export default function AddSongsScreen() {
 		setChordDraft((current) => ({ ...current, root: current.root === root ? null : root }));
 	}
 
-	function toggleModifier<K extends 'accidental' | 'extension'>(
+	function toggleModifier<K extends 'accidental' | 'extension' | 'bassRoot' | 'bassAccidental' | 'beats'>(
 		modifier: K,
 		value: NonNullable<ChordDraft[K]>,
 	) {
@@ -187,58 +356,86 @@ export default function AddSongsScreen() {
 		if (chordDraft.accidental) chord.accidental = chordDraft.accidental;
 		if (chordDraft.quality) chord.quality = chordDraft.quality;
 		if (chordDraft.extension) chord.extension = chordDraft.extension;
+		if (chordDraft.bassRoot) {
+			chord.bass = { root: chordDraft.bassRoot };
+			if (chordDraft.bassAccidental) chord.bass.accidental = chordDraft.bassAccidental;
+		}
+		if (chordDraft.beats) chord.beats = Number(chordDraft.beats);
 
-		updateSection(chordEditorTarget.sectionKey, (section) => ({
-			...section,
-			chords:
-				chordEditorTarget.chordIndex === undefined
-					? [...section.chords, chord]
-					: section.chords.map((item, index) =>
-						index === chordEditorTarget.chordIndex ? chord : item,
-					),
-		}));
+		updateSection(chordEditorTarget.sectionKey, (section) => {
+			if (chordEditorTarget.chordIndex === undefined) {
+				return {
+					...section,
+					chords: [...section.chords, chord],
+					// A new chord starts its own bar.
+					barEnds: section.barEnds ? [...section.barEnds, true] : null,
+				};
+			}
+			return {
+				...section,
+				chords: section.chords.map((item, index) => (index === chordEditorTarget.chordIndex ? chord : item)),
+			};
+		});
 		closeChordEditor();
 	}
 
 	function removeChord(sectionKey: number, chordIndex: number) {
-		updateSection(sectionKey, (section) => ({
-			...section,
-			chords: section.chords.filter((_, index) => index !== chordIndex),
-		}));
+		updateSection(sectionKey, (section) => {
+			const barEnds = section.barEnds?.filter((_, index) => index !== chordIndex) ?? null;
+			if (barEnds && barEnds.length > 0) {
+				barEnds[barEnds.length - 1] = true;
+			}
+			return {
+				...section,
+				chords: section.chords.filter((_, index) => index !== chordIndex),
+				barEnds,
+			};
+		});
 	}
 
-	function saveSong() {
+	async function saveSong() {
 		if (!canSave) {
 			return;
 		}
-		const existingIndex = editingSong
-			? data_Songs.findIndex((song) => song.id === editingSong.id)
-			: -1;
 
-		const song: Song = {
-			id:
-				existingIndex >= 0
-					? data_Songs[existingIndex].id
-					: data_Songs.reduce((highestId, item) => Math.max(highestId, item.id), 0) + 1,
+		const tempoValue = Number.parseInt(tempo, 10);
+		const sectionIds = new Set(sections.map((section) => section.id));
+		const input: SongInput = {
 			name: name.trim(),
 			artist: artist.trim(),
 			notes: notes.trim() || undefined,
+			originalKey: keyRoot ? { root: keyRoot, accidental: keyAccidental, mode: keyMode } : undefined,
+			timeSignature: timeSignatures.find((item) => formatTimeSignature(item) === timeSignature),
+			tempo: Number.isFinite(tempoValue) && tempoValue > 0 ? tempoValue : undefined,
+			arrangement: arrangement.filter((entry) => sectionIds.has(entry.sectionId)),
 			sections: sections.map((section) => ({
+				id: section.id,
 				label: [...section.label],
+				customName: section.customName,
 				chords: [...section.chords],
 				notes: section.notes.trim() || undefined,
+				measures: section.barEnds ? measuresFromBarEnds(section.barEnds) : undefined,
+				repeat: section.repeat > 1 ? section.repeat : undefined,
 			})),
 		};
 
-		if (existingIndex >= 0) {
-			data_Songs[existingIndex] = song;
-			router.setParams({ id: undefined });
-			router.back();
-			return;
-		}
+		try {
+			if (editingSong) {
+				await songService.updateSong(editingSong.id, input);
+				router.setParams({ id: undefined });
+				router.back();
+				return;
+			}
 
-		data_Songs.push(song);
-		router.replace('/');
+			await songService.createSong(input);
+			router.replace('/');
+		} catch (error) {
+			if (isPremiumFeatureError(error)) {
+				promptUpgrade(error.featureId);
+				return;
+			}
+			throw error;
+		}
 	}
 
 	function cancelEdit() {
@@ -294,6 +491,54 @@ export default function AddSongsScreen() {
 							/>
 						</FormField>
 
+						<View style={styles.field}>
+							<Text style={[styles.label, { color: colors.muted }]}>{t('song-key-optional')}</Text>
+							<ChordOptionGroup
+								colors={colors}
+								options={chordRoots.map((root) => ({ value: root, label: root }))}
+								selected={keyRoot}
+								onSelect={(root) => setKeyRoot((current) => (current === root ? null : root))}
+							/>
+							{keyRoot ? (
+								<>
+									<ChordOptionGroup
+										colors={colors}
+										options={chordAccidentals.map((accidental) => ({ value: accidental, label: accidental }))}
+										selected={keyAccidental}
+										onSelect={(value) => setKeyAccidental((current) => (current === value ? undefined : value))}
+									/>
+									<ChoiceRow
+										colors={colors}
+										options={keyModes.map((mode) => ({ value: mode, label: t(`key-mode-${mode}`) }))}
+										selected={keyMode}
+										onSelect={(mode) => setKeyMode(mode)}
+									/>
+								</>
+							) : null}
+						</View>
+
+						<View style={styles.field}>
+							<Text style={[styles.label, { color: colors.muted }]}>{t('time-signature-optional')}</Text>
+							<ChoiceRow
+								colors={colors}
+								options={timeSignatures.map((item) => ({ value: formatTimeSignature(item), label: formatTimeSignature(item) }))}
+								selected={timeSignature}
+								onSelect={(value) => setTimeSignature((current) => (current === value ? null : value))}
+							/>
+						</View>
+
+						<FormField label={t('tempo-optional')} colors={colors}>
+							<TextInput
+								accessibilityLabel={t('tempo-optional')}
+								keyboardType="number-pad"
+								placeholder={t('tempo-placeholder')}
+								placeholderTextColor={colors.muted}
+								value={tempo}
+								onChangeText={(value) => setTempo(value.replace(/[^0-9]/g, '').slice(0, 3))}
+								style={[styles.input, { color: colors.text }]}
+							/>
+						</FormField>
+
 						<FormField label={t('notes-optional')} colors={colors}>
 							<TextInput
 								accessibilityLabel={t('notes-optional')}
@@ -323,13 +568,13 @@ export default function AddSongsScreen() {
 										{String(index + 1).padStart(2, '0')}
 									</Text>
 									<Text style={[styles.sectionTitle, { color: colors.text }]}>
-										{section.label.map((label) => t(sectionTranslationKey(label))).join(' / ')}
+										{sectionTitle(section, t)}
 									</Text>
 								</View>
 								<Pressable
 									accessibilityRole="button"
 									accessibilityLabel={t('remove-section')}
-									onPress={() => setSections((current) => current.filter((item) => item.key !== section.key))}
+									onPress={() => removeSection(section)}
 									style={styles.iconButton}>
 									<FontAwesomeIcon icon={faTrashCan} color={colors.muted} />
 								</Pressable>
@@ -337,7 +582,7 @@ export default function AddSongsScreen() {
 
 							<Text style={[styles.label, { color: colors.muted }]}>{t('section-type')}</Text>
 							<View style={styles.choiceRow}>
-								{sectionTypes.map((type) => {
+								{predefinedSectionTypes.map((type) => {
 									const selected = section.label.includes(type);
 
 									return (
@@ -365,6 +610,44 @@ export default function AddSongsScreen() {
 										</Pressable>
 									);
 								})}
+								{[...new Set([...customSectionTypes, ...(section.customName ? [section.customName] : [])])].map((type) => {
+									const selected = section.customName === type;
+
+									return (
+										<Pressable
+											key={`custom-${type}`}
+											accessibilityRole="button"
+											accessibilityState={{ selected }}
+											onPress={() => toggleCustomType(section.key, type)}
+											style={[
+												styles.choice,
+												{
+													backgroundColor: selected ? colors.accent : colors.surface,
+													borderColor: selected ? colors.accent : colors.border,
+												},
+											]}>
+											<Text
+												style={[
+													styles.choiceText,
+													{ color: selected ? colors.accentForeground : colors.text },
+												]}>
+												{type}
+											</Text>
+										</Pressable>
+									);
+								})}
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel={t('new-section-type')}
+									onPress={() => openNewSectionType(section.key)}
+									style={[styles.choice, styles.newTypeChoice, { borderColor: colors.border }]}>
+									<FontAwesomeIcon
+										icon={hasFeature(Features.CUSTOM_SECTIONS) ? faPlus : faLock}
+										size={11}
+										color={colors.muted}
+									/>
+									<Text style={[styles.choiceText, { color: colors.muted }]}>{t('new-section-type')}</Text>
+								</Pressable>
 							</View>
 
 							<Text style={[styles.label, { color: colors.muted }]}>{t('chord-sequence')}</Text>
@@ -373,9 +656,8 @@ export default function AddSongsScreen() {
 									<Text style={[styles.emptyChords, { color: colors.muted }]}>{t('no-chords-yet')}</Text>
 								) : (
 									section.chords.map((chord, chordIndex) => (
-										<View
-											key={`${section.key}-${chordIndex}`}
-											style={[styles.selectedChord]}>
+										<View key={`${section.key}-${chordIndex}`} style={styles.chordWithBar}>
+										<View style={[styles.selectedChord]}>
 											<Pressable
 												accessibilityRole="button"
 												accessibilityLabel={t('edit-chord', { chord: formatChord(chord) })}
@@ -393,6 +675,24 @@ export default function AddSongsScreen() {
 												<FontAwesomeIcon icon={faXmark} size={12} color={colors.muted} />
 											</Pressable>
 										</View>
+										{section.barEnds && chordIndex < section.chords.length - 1 ? (
+											<Pressable
+												accessibilityRole="button"
+												accessibilityLabel={t(section.barEnds[chordIndex] ? 'join-bar' : 'split-bar')}
+												accessibilityState={{ selected: section.barEnds[chordIndex] }}
+												onPress={() => toggleBarEnd(section.key, chordIndex)}
+												hitSlop={6}
+												style={styles.barDivider}>
+												<Text
+													style={[
+														styles.barDividerText,
+														{ color: section.barEnds[chordIndex] ? colors.accent : colors.disabledText },
+													]}>
+													{section.barEnds[chordIndex] ? '|' : '·'}
+												</Text>
+											</Pressable>
+										) : null}
+										</View>
 									))
 								)}
 							</View>
@@ -401,6 +701,37 @@ export default function AddSongsScreen() {
 								onPress={() => openChordEditor(section.key)}
 								color={colors.accent}
 							/>
+
+							<View style={styles.sectionOptions}>
+								<Pressable
+									accessibilityRole="switch"
+									accessibilityState={{ checked: section.barEnds !== null }}
+									onPress={() => toggleBarLines(section.key)}
+									style={[
+										styles.choice,
+										{
+											backgroundColor: section.barEnds ? colors.accent : colors.surface,
+											borderColor: section.barEnds ? colors.accent : colors.border,
+										},
+									]}>
+									<Text
+										style={[
+											styles.choiceText,
+											{ color: section.barEnds ? colors.accentForeground : colors.text },
+										]}>
+										{t('bar-lines')}
+									</Text>
+								</Pressable>
+								<Stepper
+									colors={colors}
+									label={t('repeat-section', { count: section.repeat })}
+									onDecrease={() => changeSectionRepeat(section.key, -1)}
+									onIncrease={() => changeSectionRepeat(section.key, 1)}
+								/>
+							</View>
+							{section.barEnds ? (
+								<Text style={[styles.hint, { color: colors.muted }]}>{t('bar-lines-hint')}</Text>
+							) : null}
 
 							<FormField label={t('section-notes-optional')} colors={colors}>
 								<TextInput
@@ -418,6 +749,61 @@ export default function AddSongsScreen() {
 					))}
 
 					<Button title={t('add-section')} onPress={addSection} color={colors.accent} />
+
+					<View style={[styles.arrangementEditor, { borderTopColor: colors.border }]}>
+						<Text style={[styles.subheading, { color: colors.text }]}>{t('arrangement-optional')}</Text>
+						<Text style={[styles.hint, { color: colors.muted }]}>{t('arrangement-hint')}</Text>
+						{arrangement.map((entry, index) => {
+							const section = sections.find((item) => item.id === entry.sectionId);
+							if (!section) {
+								return null;
+							}
+							const sectionNumber = sections.indexOf(section) + 1;
+							return (
+								<View key={`${entry.sectionId}-${index}`} style={styles.arrangementRow}>
+									<Text style={[styles.arrangementName, { color: colors.text }]} numberOfLines={1}>
+										{index + 1}. {sectionTitle(section, t) || t('section-number', { number: sectionNumber })}
+									</Text>
+									<Stepper
+										colors={colors}
+										label={`×${entry.repeat ?? 1}`}
+										onDecrease={() => changeArrangementRepeat(index, -1)}
+										onIncrease={() => changeArrangementRepeat(index, 1)}
+									/>
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel={t('move-up')}
+										disabled={index === 0}
+										onPress={() => moveArrangementEntryUp(index)}
+										style={styles.iconButton}>
+										<FontAwesomeIcon icon={faArrowUp} size={14} color={index === 0 ? colors.disabledText : colors.muted} />
+									</Pressable>
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel={t('remove-from-arrangement')}
+										onPress={() => setArrangement((current) => current.filter((_, i) => i !== index))}
+										style={styles.iconButton}>
+										<FontAwesomeIcon icon={faXmark} size={14} color={colors.muted} />
+									</Pressable>
+								</View>
+							);
+						})}
+						<View style={styles.choiceRow}>
+							{sections.map((section, index) => (
+								<Pressable
+									key={section.key}
+									accessibilityRole="button"
+									accessibilityLabel={t('add-to-arrangement', { section: sectionTitle(section, t) || t('section-number', { number: index + 1 }) })}
+									onPress={() => addToArrangement(section.id)}
+									style={[styles.choice, styles.newTypeChoice, { borderColor: colors.border }]}>
+									<FontAwesomeIcon icon={faPlus} size={11} color={colors.accent} />
+									<Text style={[styles.choiceText, { color: colors.text }]}>
+										{sectionTitle(section, t) || t('section-number', { number: index + 1 })}
+									</Text>
+								</Pressable>
+							))}
+						</View>
+					</View>
 					{editingSong ? (
 						<Button title={t('cancel')} onPress={cancelEdit} color={colors.muted} />
 					) : null}
@@ -496,6 +882,28 @@ export default function AddSongsScreen() {
 								onSelect={(value) => toggleModifier('extension', value)}
 								isOptionDisabled={(extension) => !getAllowedExtensions(chordDraft.quality).includes(extension)}
 							/>
+							<Text style={[styles.label, { color: colors.muted }]}>{t('bass-note-optional')}</Text>
+							<ChordOptionGroup
+								colors={colors}
+								options={chordRoots.map((root) => ({ value: root, label: root }))}
+								selected={chordDraft.bassRoot}
+								onSelect={(value) => toggleModifier('bassRoot', value)}
+							/>
+							{chordDraft.bassRoot ? (
+								<ChordOptionGroup
+									colors={colors}
+									options={chordAccidentals.map((accidental) => ({ value: accidental, label: accidental }))}
+									selected={chordDraft.bassAccidental}
+									onSelect={(value) => toggleModifier('bassAccidental', value)}
+								/>
+							) : null}
+							<Text style={[styles.label, { color: colors.muted }]}>{t('beats-optional')}</Text>
+							<ChoiceRow
+								colors={colors}
+								options={beatOptions.map((beats) => ({ value: beats, label: beats }))}
+								selected={chordDraft.beats ?? null}
+								onSelect={(value) => toggleModifier('beats', value)}
+							/>
 						</ScrollView>
 
 						<View style={[styles.modalActions, { borderTopColor: colors.border }]}>
@@ -510,6 +918,41 @@ export default function AddSongsScreen() {
 					</View>
 				</View>
 			</Modal>
+
+			<Modal
+				visible={newTypeFor !== null}
+				transparent
+				animationType="fade"
+				onRequestClose={() => setNewTypeFor(null)}>
+				<View style={[styles.dialogOverlay, { backgroundColor: colors.scrim }]}>
+					<View style={[styles.dialog, { borderColor: colors.border }]}>
+						<Text style={[styles.modalTitle, { color: colors.text }]}>{t('new-section-type')}</Text>
+						<FormField label={t('section-type-name')} colors={colors}>
+							<TextInput
+								accessibilityLabel={t('section-type-name')}
+								autoFocus
+								autoCapitalize="words"
+								placeholder={t('section-type-placeholder')}
+								placeholderTextColor={colors.muted}
+								value={newTypeName}
+								onChangeText={setNewTypeName}
+								onSubmitEditing={saveNewSectionType}
+								style={[styles.input, { color: colors.text }]}
+							/>
+						</FormField>
+						<View style={styles.dialogActions}>
+							<Button title={t('cancel')} onPress={() => setNewTypeFor(null)} color={colors.muted} />
+							<Button
+								title={t('add')}
+								disabled={!newTypeName.trim()}
+								onPress={saveNewSectionType}
+								color={colors.accent}
+							/>
+						</View>
+					</View>
+				</View>
+			</Modal>
+			{upgradePrompt}
 		</View>
 	);
 }
@@ -529,6 +972,70 @@ function FormField({
 			<View style={[styles.inputFrame, { backgroundColor: colors.surface, borderColor: colors.border }]}>
 				{children}
 			</View>
+		</View>
+	);
+}
+
+/** Single choice where any option can be picked directly; tapping the selected one clears it. */
+function ChoiceRow<T extends string>({
+	colors,
+	options,
+	selected,
+	onSelect,
+}: {
+	colors: (typeof Colors)['light'];
+	options: readonly { value: T; label: string }[];
+	selected: T | null;
+	onSelect: (value: T) => void;
+}) {
+	return (
+		<View style={styles.choiceRow}>
+			{options.map((option) => {
+				const isSelected = selected === option.value;
+				return (
+					<Pressable
+						key={option.value}
+						accessibilityRole="button"
+						accessibilityState={{ selected: isSelected }}
+						onPress={() => onSelect(option.value)}
+						style={[
+							styles.choice,
+							{
+								backgroundColor: isSelected ? colors.accent : colors.choiceSurface,
+								borderColor: isSelected ? colors.accent : colors.border,
+							},
+						]}>
+						<Text style={[styles.choiceText, { color: isSelected ? colors.accentForeground : colors.text }]}>
+							{option.label}
+						</Text>
+					</Pressable>
+				);
+			})}
+		</View>
+	);
+}
+
+function Stepper({
+	colors,
+	label,
+	onDecrease,
+	onIncrease,
+}: {
+	colors: (typeof Colors)['light'];
+	label: string;
+	onDecrease: () => void;
+	onIncrease: () => void;
+}) {
+	const { t } = useTranslation();
+	return (
+		<View style={styles.stepper}>
+			<Pressable accessibilityRole="button" accessibilityLabel={t('decrease')} onPress={onDecrease} style={styles.stepperButton}>
+				<FontAwesomeIcon icon={faMinus} size={12} color={colors.muted} />
+			</Pressable>
+			<Text style={[styles.stepperLabel, { color: colors.text }]}>{label}</Text>
+			<Pressable accessibilityRole="button" accessibilityLabel={t('increase')} onPress={onIncrease} style={styles.stepperButton}>
+				<FontAwesomeIcon icon={faPlus} size={12} color={colors.muted} />
+			</Pressable>
 		</View>
 	);
 }
@@ -610,18 +1117,17 @@ function getAllowedExtensions(quality?: ChordQuality): ChordExtension[] {
 		case 'sus':
 			return ['2', '4'];
 		case 'min':
-			return ['6', '7', '9', '13'];
+			return ['6', '7', '9', '11', '13'];
 		case 'maj':
-			return ['7', '9', '13'];
+			return ['7', '9', '11', '13'];
+		case 'dim':
+		case 'aug':
+			return ['7'];
 		default:
 			return chordExtensions;
 	}
 }
 
-function sectionTranslationKey(section: SongSections) {
-	const sectionName = SongSections[section].replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
-	return `section-${sectionName}`;
-}
 
 const styles = StyleSheet.create({
 	screen: {
@@ -717,6 +1223,89 @@ const styles = StyleSheet.create({
 	},
 	emptyChords: {
 		fontSize: 14,
+	},
+	chordWithBar: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 8,
+	},
+	barDivider: {
+		minWidth: 16,
+		minHeight: 38,
+		alignItems: 'center',
+		justifyContent: 'center',
+	},
+	barDividerText: {
+		fontSize: 22,
+		fontWeight: '700',
+	},
+	sectionOptions: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		justifyContent: 'space-between',
+		flexWrap: 'wrap',
+		gap: 8,
+	},
+	hint: {
+		fontSize: 13,
+		lineHeight: 18,
+	},
+	newTypeChoice: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 6,
+	},
+	stepper: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 4,
+	},
+	stepperButton: {
+		width: 36,
+		height: 36,
+		alignItems: 'center',
+		justifyContent: 'center',
+	},
+	stepperLabel: {
+		minWidth: 40,
+		textAlign: 'center',
+		fontSize: 14,
+		fontWeight: '700',
+	},
+	arrangementEditor: {
+		marginTop: 24,
+		paddingTop: 20,
+		borderTopWidth: StyleSheet.hairlineWidth,
+		gap: 10,
+	},
+	arrangementRow: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 4,
+	},
+	arrangementName: {
+		flex: 1,
+		fontSize: 15,
+		fontWeight: '600',
+	},
+	dialogOverlay: {
+		flex: 1,
+		justifyContent: 'center',
+		padding: 24,
+	},
+	dialog: {
+		alignSelf: 'center',
+		width: '100%',
+		maxWidth: 420,
+		padding: 20,
+		gap: 16,
+		borderRadius: 14,
+		borderWidth: StyleSheet.hairlineWidth,
+	},
+	dialogActions: {
+		flexDirection: 'row',
+		justifyContent: 'flex-end',
+		gap: 12,
 	},
 	selectedChord: {
 		minHeight: 38,

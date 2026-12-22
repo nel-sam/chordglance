@@ -1,7 +1,7 @@
-import { faStar, faTrashCan } from '@fortawesome/free-solid-svg-icons';
+import { faGear, faListUl, faStar, faTrashCan } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
-import { router, useFocusEffect } from 'expo-router';
-import React, { useCallback, useState } from 'react';
+import { Stack, router } from 'expo-router';
+import React, { useState } from 'react';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {
 	Button,
@@ -13,10 +13,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from '../components/Themed';
+import { useUpgradePrompt } from '../components/UpgradePrompt';
 import Colors from '../constants/Colors';
 import useColorScheme from '../hooks/useColorScheme';
 import { Song } from '../models/chords';
-import { data_Songs } from '../state/data';
+import { songService } from '../services';
+import { Features, FREE_CUSTOM_SONG_LIMIT } from '../services/premium';
+import { useLibrary } from '../state/hooks';
+import { usePremium } from '../state/PremiumProvider';
 import { Separator } from '../screens/shared/separator';
 
 export default function MySongsScreen() {
@@ -24,30 +28,57 @@ export default function MySongsScreen() {
 	const colorScheme = useColorScheme();
 	const colors = Colors[colorScheme];
 	const insets = useSafeAreaInsets();
-	const [songs, setSongs] = useState<Song[]>(() => [...data_Songs]);
+	const { songs } = useLibrary();
+	const { hasFeature } = usePremium();
+	const { promptUpgrade, upgradePrompt } = useUpgradePrompt();
 	const [pendingDelete, setPendingDelete] = useState<Song | null>(null);
-
-	useFocusEffect(
-		useCallback(() => {
-			setSongs([...data_Songs]);
-		}, []),
-	);
+	const customSongCount = songs.filter((song) => song.sourceType === 'custom').length;
+	const unlimitedSongs = hasFeature(Features.UNLIMITED_CUSTOM_SONGS);
 
 	function confirmDelete() {
 		if (!pendingDelete) {
 			return;
 		}
 
-		const songIndex = data_Songs.findIndex((song) => song.id === pendingDelete.id);
-		if (songIndex >= 0) {
-			data_Songs.splice(songIndex, 1);
-			setSongs([...data_Songs]);
-		}
+		void songService.deleteSong(pendingDelete.id);
 		setPendingDelete(null);
+	}
+
+	function addSong() {
+		// The service enforces the limit too; checking first avoids an editor the user cannot save.
+		if (!songService.canCreateSong()) {
+			promptUpgrade(Features.UNLIMITED_CUSTOM_SONGS);
+			return;
+		}
+		router.push('/add-songs');
 	}
 
 	return (
 		<View style={styles.screen}>
+			<Stack.Screen
+				options={{
+					headerRight: () => (
+						<View style={styles.headerActions}>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel={t('setlists')}
+								onPress={() => router.push('/setlists')}
+								hitSlop={8}
+								style={styles.headerButton}>
+								<FontAwesomeIcon icon={faListUl} color={colors.accent} size={18} />
+							</Pressable>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel={t('settings')}
+								onPress={() => router.push('/settings')}
+								hitSlop={8}
+								style={styles.headerButton}>
+								<FontAwesomeIcon icon={faGear} color={colors.accent} size={18} />
+							</Pressable>
+						</View>
+					),
+				}}
+			/>
 			<FlatList
 				data={songs}
 				keyExtractor={(song) => String(song.id)}
@@ -107,8 +138,14 @@ export default function MySongsScreen() {
 						paddingBottom: Math.max(insets.bottom, 12),
 					},
 				]}>
-				<Button title={t('add-songs')} onPress={() => router.push('/add-songs')} color={colors.accent} />
+				{unlimitedSongs ? null : (
+					<Text style={[styles.limitText, { color: colors.muted }]}>
+						{t('custom-song-count', { count: customSongCount, limit: FREE_CUSTOM_SONG_LIMIT })}
+					</Text>
+				)}
+				<Button title={t('add-songs')} onPress={addSong} color={colors.accent} />
 			</View>
+			{upgradePrompt}
 
 			<Modal
 				visible={pendingDelete !== null}
@@ -190,6 +227,23 @@ const styles = StyleSheet.create({
 	iconArea: {
 		width: 36,
 		alignItems: 'center',
+	},
+	headerActions: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		gap: 4,
+		backgroundColor: 'transparent',
+	},
+	headerButton: {
+		width: 36,
+		height: 36,
+		alignItems: 'center',
+		justifyContent: 'center',
+	},
+	limitText: {
+		textAlign: 'center',
+		fontSize: 12,
+		marginBottom: 2,
 	},
 	deleteAction: {
 		width: 92,

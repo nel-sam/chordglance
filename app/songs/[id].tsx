@@ -1,14 +1,19 @@
-import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Button, ScrollView, StyleSheet } from 'react-native';
+import { faChevronLeft, faChevronRight } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Button, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ChartView, VisualizationSwitcher } from '../../components/charts/ChartView';
 import { Text, View } from '../../components/Themed';
+import { TransposeBar } from '../../components/TransposeBar';
 import Colors from '../../constants/Colors';
 import useColorScheme from '../../hooks/useColorScheme';
-import { formatChord } from '../../models/chords';
-import { SongSections } from '../../models/enums';
-import { Song } from '../../models/chords';
-import { data_Songs } from '../../state/data';
+import { formatKey, transposeSong } from '../../music/theory';
+import { settingsService } from '../../services';
+import { VISUALIZATIONS, VisualizationId } from '../../services/settingsService';
+import { useLibrary, useSetlists, useSettings } from '../../state/hooks';
 
 const styles = StyleSheet.create({
   screen: {
@@ -17,72 +22,47 @@ const styles = StyleSheet.create({
   content: {
     alignSelf: 'center',
     width: '100%',
-    maxWidth: 720,
-    paddingHorizontal: 24,
-    paddingTop: 24,
+    maxWidth: 960,
+    paddingHorizontal: 20,
+    paddingTop: 20,
     paddingBottom: 48,
+    gap: 14,
   },
   intro: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 22,
-    marginBottom: 4,
+    paddingBottom: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  introText: {
+    flex: 1,
+    gap: 4,
   },
   artist: {
     fontSize: 24,
     fontWeight: '700',
   },
+  meta: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
   sectionCount: {
     fontSize: 13,
     fontWeight: '600',
   },
-  section: {
-    paddingTop: 22,
-    paddingBottom: 24,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+  viewRow: {
+    gap: 6,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 14,
+  makeDefault: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
   },
-  sectionNumber: {
-    width: 28,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 14,
-    marginRight: 10,
-  },
-  sectionNumberText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  chordRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 9,
-  },
-  chordTile: {
-    minWidth: 62,
-    height: 58,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    borderRadius: 8,
-  },
-  chordText: {
-    fontSize: 19,
+  makeDefaultText: {
+    fontSize: 13,
     fontWeight: '700',
   },
   note: {
-    marginTop: 14,
     paddingVertical: 11,
     paddingHorizontal: 13,
     borderLeftWidth: 3,
@@ -100,30 +80,87 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 16,
   },
+  setlistBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  setlistButton: {
+    minWidth: 96,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  setlistButtonEnd: {
+    justifyContent: 'flex-end',
+  },
+  setlistButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  setlistPosition: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '600',
+  },
 });
 
+function asVisualization(value: string | undefined): VisualizationId | undefined {
+  return VISUALIZATIONS.includes(value as VisualizationId) ? (value as VisualizationId) : undefined;
+}
+
 export default function SongDetailsScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, setlistId, position, view } = useLocalSearchParams<{
+    id: string;
+    setlistId?: string;
+    position?: string;
+    view?: string;
+  }>();
   const { t } = useTranslation();
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme];
-  const [song, setSong] = useState<Song | undefined>(() =>
-    data_Songs.find((item) => item.id === Number(id)),
-  );
+  const { songs } = useLibrary();
+  const { setlists } = useSetlists();
+  const settings = useSettings();
+  const insets = useSafeAreaInsets();
+  const song = songs.find((item) => item.id === Number(id));
 
-  useFocusEffect(
-    useCallback(() => {
-      setSong(data_Songs.find((item) => item.id === Number(id)));
-    }, [id]),
-  );
+  // Choices made here last for this viewing session only, unless saved as the default.
+  const [sessionView, setSessionView] = useState<VisualizationId | undefined>(() => asVisualization(view));
+  const [semitones, setSemitones] = useState(0);
+  const visualization = sessionView ?? settings.defaultVisualization;
+  const displaySong = useMemo(() => (song ? transposeSong(song, semitones) : undefined), [song, semitones]);
 
-  if (!song) {
+  const setlist = setlistId ? setlists.find((item) => item.id === setlistId) : undefined;
+  const setlistSongIds = setlist?.songIds.filter((songId) => songs.some((item) => item.id === songId)) ?? [];
+  const setlistIndex = position !== undefined ? Number(position) : -1;
+  const inSetlist = !!setlist && setlistSongIds[setlistIndex] === Number(id);
+
+  if (!song || !displaySong) {
     return (
       <View style={[styles.screen, styles.content]}>
-        <Text style={[styles.emptyText, { color: colors.muted }]}>Song not found.</Text>
+        <Text style={[styles.emptyText, { color: colors.muted }]}>{t('song-not-found')}</Text>
       </View>
     );
   }
+
+  function openSetlistSong(index: number) {
+    router.replace({
+      pathname: '/songs/[id]',
+      params: { id: String(setlistSongIds[index]), setlistId: setlistId!, position: String(index), view: visualization },
+    });
+  }
+
+  const meta = [
+    song.originalKey ? t('key-label', { key: formatKey(song.originalKey) }) : undefined,
+    song.timeSignature ? `${song.timeSignature.beats}/${song.timeSignature.unit}` : undefined,
+    song.tempo ? t('tempo-label', { tempo: song.tempo }) : undefined,
+  ].filter(Boolean).join('  ·  ');
 
   return (
     <View style={styles.screen}>
@@ -132,7 +169,10 @@ export default function SongDetailsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}>
         <View style={[styles.intro, { borderBottomColor: colors.border }]}>
-          <Text style={[styles.artist, { color: colors.text }]}>{song.artist}</Text>
+          <View style={styles.introText}>
+            <Text style={[styles.artist, { color: colors.text }]}>{song.artist}</Text>
+            {meta ? <Text style={[styles.meta, { color: colors.muted }]}>{meta}</Text> : null}
+          </View>
           <Text style={[styles.sectionCount, { color: colors.muted }]}>
             {song.sections.length} {song.sections.length === 1 ? t('section') : t('sections')}
           </Text>
@@ -160,61 +200,67 @@ export default function SongDetailsScreen() {
           </View>
         ) : null}
 
+        <View style={styles.viewRow}>
+          <VisualizationSwitcher value={visualization} onChange={setSessionView} />
+          {visualization !== settings.defaultVisualization ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => settingsService.update({ defaultVisualization: visualization })}
+              style={styles.makeDefault}>
+              <Text style={[styles.makeDefaultText, { color: colors.accent }]}>{t('make-default-view')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        <TransposeBar
+          originalKey={song.originalKey}
+          semitones={semitones}
+          onChange={setSemitones}
+        />
+
         {song.sections.length === 0 ? (
           <Text style={[styles.emptyText, { color: colors.muted }]}>{t('no-chord-sections')}</Text>
-        ) : null}
-
-        {song.sections.map((section, index) => (
-          <View
-            key={`${id}-${index}`}
-            style={[styles.section, { borderBottomColor: colors.border }]}>
-            <View style={styles.sectionHeader}>
-              <View style={[styles.sectionNumber, { backgroundColor: colors.noteSurface }]}>
-                <Text style={[styles.sectionNumberText, { color: colors.accent }]}>
-                  {String(index + 1).padStart(2, '0')}
-                </Text>
-              </View>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                    {section.label
-                  .map((label) => t(sectionTranslationKey(label)))
-                  .join(' / ')}
-              </Text>
-            </View>
-
-            <View style={styles.chordRow}>
-              {section.chords.map((chord, chordIndex) => (
-                <View
-                  key={`${id}-${index}-${chordIndex}`}
-                  style={[styles.chordTile]}>
-                  <Text style={[styles.chordText, { color: colors.text }]}>
-                    {formatChord(chord)}
-                  </Text>
-                </View>
-              ))}
-            </View>
-
-            {section.notes ? (
-              <View
-                style={[
-                  styles.note,
-                  {
-                    backgroundColor: colors.noteSurface,
-                    borderLeftColor: colors.accent,
-                  },
-                ]}>
-                <Text style={[styles.noteText, { color: colors.text }]}>
-                  {section.notes}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        ))}
+        ) : (
+          <ChartView
+            visualization={visualization}
+            song={displaySong}
+            originalSong={song}
+            nashvilleKeyMode={settings.nashvilleKeyMode}
+          />
+        )}
       </ScrollView>
+
+      {inSetlist ? (
+        <View style={[styles.setlistBar, { borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 8) }]}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={setlistIndex <= 0}
+            onPress={() => openSetlistSong(setlistIndex - 1)}
+            style={styles.setlistButton}>
+            {setlistIndex > 0 ? (
+              <>
+                <FontAwesomeIcon icon={faChevronLeft} size={12} color={colors.accent} />
+                <Text style={[styles.setlistButtonText, { color: colors.accent }]}>{t('previous')}</Text>
+              </>
+            ) : null}
+          </Pressable>
+          <Text style={[styles.setlistPosition, { color: colors.muted }]}>
+            {setlist.name} · {setlistIndex + 1}/{setlistSongIds.length}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={setlistIndex >= setlistSongIds.length - 1}
+            onPress={() => openSetlistSong(setlistIndex + 1)}
+            style={[styles.setlistButton, styles.setlistButtonEnd]}>
+            {setlistIndex < setlistSongIds.length - 1 ? (
+              <>
+                <Text style={[styles.setlistButtonText, { color: colors.accent }]}>{t('next')}</Text>
+                <FontAwesomeIcon icon={faChevronRight} size={12} color={colors.accent} />
+              </>
+            ) : null}
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
-}
-
-function sectionTranslationKey(section: SongSections) {
-  const sectionName = SongSections[section].replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
-  return `section-${sectionName}`;
 }

@@ -3,6 +3,8 @@ import * as Font from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
 
+import { loadAppData } from '../services';
+
 export default function useCachedResources() {
   const [isLoadingComplete, setLoadingComplete] = useState(false);
 
@@ -12,11 +14,14 @@ export default function useCachedResources() {
       try {
         SplashScreen.preventAutoHideAsync();
 
-        // Load fonts
-        await Font.loadAsync({
-          ...FontAwesome.font,
-          'space-mono': require('../assets/fonts/SpaceMono-Regular.ttf'),
-        });
+        // Load fonts and the saved songs, setlists and settings
+        await Promise.all([
+          Font.loadAsync({
+            ...FontAwesome.font,
+            'space-mono': require('../assets/fonts/SpaceMono-Regular.ttf'),
+          }),
+          loadAppData(),
+        ]);
       } catch (e) {
         // We might want to provide this error information to an error reporting service
         console.warn(e);
