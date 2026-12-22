@@ -1,0 +1,286 @@
+import {
+  ArrangementEntry,
+  Chord,
+  ChordAccidental,
+  ChordRoot,
+  formatChord,
+  KeyMode,
+  Song,
+  SongSection,
+  TimeSignature,
+} from '../../models/chords';
+import { SongSections } from '../../models/enums';
+import { SongInput } from '../../services/songService';
+
+/**
+ * The editor's working copy of a song. Bars are kept as one flag per chord ("a bar ends after
+ * this chord"), so splitting and joining bars are simple flag changes. They are written back to
+ * the same `measures` array the app has always stored.
+ */
+export interface SectionDraft {
+  key: number;
+  id: string;
+  label: SongSections[];
+  customName?: string;
+  chords: Chord[];
+  notes: string;
+  /** null when the bar lines are off; otherwise one flag per chord, true when a bar ends after it. */
+  barEnds: boolean[] | null;
+  repeat: number;
+}
+
+export interface SongDraft {
+  name: string;
+  artist: string;
+  notes: string;
+  keyRoot: ChordRoot | null;
+  keyAccidental?: ChordAccidental;
+  keyMode: KeyMode;
+  /** "4/4", or null when not set. */
+  timeSignature: string | null;
+  tempo: string;
+  arrangement: ArrangementEntry[];
+  sections: SectionDraft[];
+}
+
+export const TIME_SIGNATURES: TimeSignature[] = [
+  { beats: 2, unit: 4 },
+  { beats: 3, unit: 4 },
+  { beats: 4, unit: 4 },
+  { beats: 5, unit: 4 },
+  { beats: 6, unit: 8 },
+  { beats: 7, unit: 8 },
+  { beats: 12, unit: 8 },
+];
+
+export const MAX_PLAY_COUNT = 16;
+
+export function formatTimeSignature(timeSignature: TimeSignature) {
+  return `${timeSignature.beats}/${timeSignature.unit}`;
+}
+
+let sectionIdCounter = 0;
+export function newSectionId() {
+  sectionIdCounter += 1;
+  return `s-${Date.now().toString(36)}-${sectionIdCounter}`;
+}
+
+export function emptySection(key: number): SectionDraft {
+  return { key, id: newSectionId(), label: [SongSections.Verse], chords: [], notes: '', barEnds: null, repeat: 1 };
+}
+
+export function barEndsFromMeasures(chordCount: number, measures?: number[]): boolean[] | null {
+  if (!measures || measures.reduce((sum, count) => sum + count, 0) !== chordCount) {
+    return null;
+  }
+  const barEnds = new Array<boolean>(chordCount).fill(false);
+  let position = 0;
+  for (const count of measures) {
+    position += count;
+    barEnds[position - 1] = true;
+  }
+  return barEnds;
+}
+
+export function measuresFromBarEnds(barEnds: boolean[]): number[] {
+  const measures: number[] = [];
+  let count = 0;
+  barEnds.forEach((endsBar, index) => {
+    count += 1;
+    if (endsBar || index === barEnds.length - 1) {
+      measures.push(count);
+      count = 0;
+    }
+  });
+  return measures;
+}
+
+export function sectionToDraft(section: SongSection, key: number): SectionDraft {
+  return {
+    key,
+    id: section.id,
+    label: [...section.label],
+    customName: section.customName,
+    chords: section.chords.map((chord) => ({ ...chord })),
+    notes: section.notes ?? '',
+    barEnds: barEndsFromMeasures(section.chords.length, section.measures),
+    repeat: section.repeat ?? 1,
+  };
+}
+
+export function songToDraft(song: Song | undefined): SongDraft {
+  return {
+    name: song?.name ?? '',
+    artist: song?.artist ?? '',
+    notes: song?.notes ?? '',
+    keyRoot: song?.originalKey?.root ?? null,
+    keyAccidental: song?.originalKey?.accidental,
+    keyMode: song?.originalKey?.mode ?? 'major',
+    timeSignature: song?.timeSignature ? formatTimeSignature(song.timeSignature) : null,
+    tempo: song?.tempo ? String(song.tempo) : '',
+    arrangement: song?.arrangement ? song.arrangement.map((entry) => ({ ...entry })) : [],
+    sections: song ? song.sections.map((section, index) => sectionToDraft(section, index + 1)) : [emptySection(1)],
+  };
+}
+
+export function draftToInput(draft: SongDraft): SongInput {
+  const tempoValue = Number.parseInt(draft.tempo, 10);
+  const sectionIds = new Set(draft.sections.map((section) => section.id));
+  return {
+    name: draft.name.trim(),
+    artist: draft.artist.trim(),
+    notes: draft.notes.trim() || undefined,
+    originalKey: draft.keyRoot ? { root: draft.keyRoot, accidental: draft.keyAccidental, mode: draft.keyMode } : undefined,
+    timeSignature: TIME_SIGNATURES.find((item) => formatTimeSignature(item) === draft.timeSignature),
+    tempo: Number.isFinite(tempoValue) && tempoValue > 0 ? tempoValue : undefined,
+    arrangement: draft.arrangement.filter((entry) => sectionIds.has(entry.sectionId)),
+    sections: draft.sections.map((section) => ({
+      id: section.id,
+      label: [...section.label],
+      customName: section.customName,
+      chords: [...section.chords],
+      notes: section.notes.trim() || undefined,
+      measures: section.barEnds ? measuresFromBarEnds(section.barEnds) : undefined,
+      repeat: section.repeat > 1 ? section.repeat : undefined,
+    })),
+  };
+}
+
+/** A comparable snapshot of what would be saved, to tell whether there are unsaved changes. */
+export function draftSignature(draft: SongDraft): string {
+  return JSON.stringify(draftToInput(draft));
+}
+
+export type EditTab = 'details' | 'sections' | 'arrangement';
+
+export interface DraftProblem {
+  tab: EditTab;
+  /** Translation key of the message. */
+  message: string;
+  /** The section with the problem, for the Sections tab. */
+  sectionKey?: number;
+}
+
+/** The first reason the draft cannot be saved, or null. Same rules as before the redesign. */
+export function validateDraft(draft: SongDraft): DraftProblem | null {
+  if (!draft.name.trim()) return { tab: 'details', message: 'error-title-required' };
+  if (!draft.artist.trim()) return { tab: 'details', message: 'error-artist-required' };
+  if (draft.sections.length === 0) return { tab: 'sections', message: 'error-section-required' };
+  for (const section of draft.sections) {
+    if (section.chords.length === 0) {
+      return { tab: 'sections', message: 'chords-required', sectionKey: section.key };
+    }
+  }
+  return null;
+}
+
+/** Chord indexes grouped by tile: one group per bar, or one per chord when the bar lines are off. */
+export function draftTiles(section: Pick<SectionDraft, 'chords' | 'barEnds'>): number[][] {
+  if (!section.barEnds) {
+    return section.chords.map((_, index) => [index]);
+  }
+  const tiles: number[][] = [];
+  let current: number[] = [];
+  section.chords.forEach((_, index) => {
+    current.push(index);
+    if (section.barEnds![index] || index === section.chords.length - 1) {
+      tiles.push(current);
+      current = [];
+    }
+  });
+  return tiles;
+}
+
+/**
+ * Add a chord. `same` puts it at the end of the given bar (the last bar when none is given);
+ * `new` starts a new bar at the end of the section.
+ */
+export function addChord(section: SectionDraft, chord: Chord, placement: 'new' | 'same', tileIndex?: number): SectionDraft {
+  const tiles = draftTiles(section);
+  if (placement === 'same' && section.barEnds && tiles.length > 0) {
+    const tile = tiles[tileIndex !== undefined && tileIndex < tiles.length ? tileIndex : tiles.length - 1];
+    const insertAt = tile[tile.length - 1] + 1;
+    const chords = [...section.chords];
+    chords.splice(insertAt, 0, chord);
+    const barEnds = [...section.barEnds];
+    // The previous last chord of the bar no longer ends it; the new one does.
+    barEnds[insertAt - 1] = false;
+    barEnds.splice(insertAt, 0, true);
+    return { ...section, chords, barEnds };
+  }
+  return {
+    ...section,
+    chords: [...section.chords, chord],
+    barEnds: section.barEnds ? [...section.barEnds, true] : null,
+  };
+}
+
+export function replaceChord(section: SectionDraft, chordIndex: number, chord: Chord): SectionDraft {
+  return { ...section, chords: section.chords.map((item, index) => (index === chordIndex ? chord : item)) };
+}
+
+export function deleteChord(section: SectionDraft, chordIndex: number): SectionDraft {
+  let barEnds = section.barEnds ? [...section.barEnds] : null;
+  if (barEnds) {
+    // Removing the chord that closes a bar hands the bar end to the chord before it, within the same bar.
+    if (barEnds[chordIndex] && chordIndex > 0 && !barEnds[chordIndex - 1]) {
+      barEnds[chordIndex - 1] = true;
+    }
+    barEnds = barEnds.filter((_, index) => index !== chordIndex);
+    if (barEnds.length > 0) {
+      barEnds[barEnds.length - 1] = true;
+    }
+  }
+  return { ...section, chords: section.chords.filter((_, index) => index !== chordIndex), barEnds };
+}
+
+/** Move the last chord of a shared bar into its own bar. Does nothing for a bar with one chord. */
+export function splitBar(section: SectionDraft, tileIndex: number): SectionDraft {
+  const tile = draftTiles(section)[tileIndex];
+  if (!section.barEnds || !tile || tile.length < 2) {
+    return section;
+  }
+  const barEnds = [...section.barEnds];
+  barEnds[tile[tile.length - 2]] = true;
+  return { ...section, barEnds };
+}
+
+export function toggleBarLines(section: SectionDraft): SectionDraft {
+  // Turning bar lines on starts with one chord per bar.
+  return { ...section, barEnds: section.barEnds ? null : section.chords.map(() => true) };
+}
+
+/** Each chord once, in the order it first appears in the song. */
+export function chordsInSong(sections: Pick<SectionDraft, 'chords'>[]): Chord[] {
+  const seen = new Set<string>();
+  const result: Chord[] = [];
+  for (const section of sections) {
+    for (const chord of section.chords) {
+      const { beats, ...shape } = chord;
+      void beats;
+      const name = formatChord(shape);
+      if (!seen.has(name)) {
+        seen.add(name);
+        result.push(shape);
+      }
+    }
+  }
+  return result;
+}
+
+export const TAP_TEMPO_RESET_MS = 2000;
+
+/**
+ * Record a tap at `now`. A pause longer than two seconds starts again.
+ * Returns the new tap list and the tempo from the average time between taps, once there are two.
+ */
+export function tapTempo(taps: number[], now: number): { taps: number[]; bpm?: number } {
+  const last = taps[taps.length - 1];
+  const next = last !== undefined && now - last <= TAP_TEMPO_RESET_MS ? [...taps, now] : [now];
+  if (next.length < 2) {
+    return { taps: next };
+  }
+  const average = (next[next.length - 1] - next[0]) / (next.length - 1);
+  const bpm = Math.round(60000 / average);
+  return { taps: next, bpm: Math.max(1, Math.min(999, bpm)) };
+}

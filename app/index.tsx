@@ -1,319 +1,352 @@
-import { faGear, faListUl, faStar, faTrashCan } from '@fortawesome/free-solid-svg-icons';
+import { faListUl, faMusic, faPlus, faSliders, faStar, faTrashCan } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
-import { Stack, router } from 'expo-router';
-import React, { useState } from 'react';
+import { router } from 'expo-router';
+import React, { useMemo, useState } from 'react';
+import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
-import {
-	Button,
-	FlatList,
-	Modal,
-	Pressable,
-	StyleSheet,
-} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { Text, View } from '../components/Themed';
+
+import { StructureMap } from '../components/song/StructureMap';
+import { Text } from '../components/Themed';
+import { IconButton } from '../components/ui/IconButton';
+import { PrimaryButton } from '../components/ui/PrimaryButton';
 import { useUpgradePrompt } from '../components/UpgradePrompt';
-import Colors from '../constants/Colors';
-import useColorScheme from '../hooks/useColorScheme';
+import { Fonts, Radius, Spacing, Type } from '../constants/theme';
+import useTheme from '../hooks/useTheme';
 import { Song } from '../models/chords';
-import { songService } from '../services';
+import { formatKey } from '../music/theory';
+import { favoritesService, songService } from '../services';
 import { Features, FREE_CUSTOM_SONG_LIMIT } from '../services/premium';
-import { useLibrary } from '../state/hooks';
+import { useFavorites, useLibrary } from '../state/hooks';
 import { usePremium } from '../state/PremiumProvider';
-import { Separator } from '../screens/shared/separator';
 
 export default function MySongsScreen() {
-	const { t } = useTranslation();
-	const colorScheme = useColorScheme();
-	const colors = Colors[colorScheme];
-	const insets = useSafeAreaInsets();
-	const { songs } = useLibrary();
-	const { hasFeature } = usePremium();
-	const { promptUpgrade, upgradePrompt } = useUpgradePrompt();
-	const [pendingDelete, setPendingDelete] = useState<Song | null>(null);
-	const customSongCount = songs.filter((song) => song.sourceType === 'custom').length;
-	const unlimitedSongs = hasFeature(Features.UNLIMITED_CUSTOM_SONGS);
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { songs } = useLibrary();
+  const { songIds: favoriteIds } = useFavorites();
+  const { hasFeature } = usePremium();
+  const { promptUpgrade, upgradePrompt } = useUpgradePrompt();
+  const [pendingDelete, setPendingDelete] = useState<Song | null>(null);
+  // Favorites first; each group keeps the library's order.
+  const orderedSongs = useMemo(() => {
+    const favorites = new Set(favoriteIds);
+    return [...songs.filter((song) => favorites.has(song.id)), ...songs.filter((song) => !favorites.has(song.id))];
+  }, [songs, favoriteIds]);
+  const customSongCount = songs.filter((song) => song.sourceType === 'custom').length;
+  const unlimitedSongs = hasFeature(Features.UNLIMITED_CUSTOM_SONGS);
 
-	function confirmDelete() {
-		if (!pendingDelete) {
-			return;
-		}
+  function confirmDelete() {
+    if (!pendingDelete) {
+      return;
+    }
 
-		void songService.deleteSong(pendingDelete.id);
-		setPendingDelete(null);
-	}
+    void songService.deleteSong(pendingDelete.id);
+    setPendingDelete(null);
+  }
 
-	function addSong() {
-		// The service enforces the limit too; checking first avoids an editor the user cannot save.
-		if (!songService.canCreateSong()) {
-			promptUpgrade(Features.UNLIMITED_CUSTOM_SONGS);
-			return;
-		}
-		router.push('/add-songs');
-	}
+  function addSong() {
+    // The service enforces the limit too; checking first avoids an editor the user cannot save.
+    if (!songService.canCreateSong()) {
+      promptUpgrade(Features.UNLIMITED_CUSTOM_SONGS);
+      return;
+    }
+    router.push('/add-songs');
+  }
 
-	return (
-		<View style={styles.screen}>
-			<Stack.Screen
-				options={{
-					headerRight: () => (
-						<View style={styles.headerActions}>
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel={t('setlists')}
-								onPress={() => router.push('/setlists')}
-								hitSlop={8}
-								style={styles.headerButton}>
-								<FontAwesomeIcon icon={faListUl} color={colors.accent} size={18} />
-							</Pressable>
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel={t('settings')}
-								onPress={() => router.push('/settings')}
-								hitSlop={8}
-								style={styles.headerButton}>
-								<FontAwesomeIcon icon={faGear} color={colors.accent} size={18} />
-							</Pressable>
-						</View>
-					),
-				}}
-			/>
-			<FlatList
-				data={songs}
-				keyExtractor={(song) => String(song.id)}
-				contentContainerStyle={styles.listContent}
-				ListEmptyComponent={
-					<Text style={[styles.empty, { color: colors.muted }]}>{t('no-songs-yet')}</Text>
-				}
-				renderItem={({ item, index }) => (
-					<Swipeable
-						overshootRight={false}
-						rightThreshold={40}
-						renderRightActions={() => (
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel={t('delete-song', { song: item.name })}
-								onPress={() => setPendingDelete(item)}
-								style={[styles.deleteAction, { backgroundColor: colors.danger }]}
-							>
-								<FontAwesomeIcon icon={faTrashCan} color={colors.dangerForeground} />
-								<Text style={[styles.deleteActionText, { color: colors.dangerForeground }]}>
-									{t('delete')}
-								</Text>
-							</Pressable>
-						)}>
-						<Pressable
-							accessibilityRole="button"
-							onPress={() =>
-								router.push({ pathname: '/songs/[id]', params: { id: String(item.id) } })
-							}
-							style={styles.rowPressable}>
-							<View style={styles.listItem}>
-								<View style={styles.listItemIndex}>
-									<Text style={[styles.listItemIndexText, { color: colors.muted }]}>
-										{index + 1}
-									</Text>
-								</View>
-								<View style={styles.listItemContent}>
-									<Text style={[styles.songName, { color: colors.accent }]}>{item.name}</Text>
-									<Text style={[styles.artist, { color: colors.muted }]}>{item.artist}</Text>
-								</View>
-								<View style={styles.iconArea}>
-									<FontAwesomeIcon icon={faStar} color={colors.accent} />
-								</View>
-							</View>
-							<Separator />
-						</Pressable>
-					</Swipeable>
-				)}
-			/>
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top + 12 }]}>
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={[Type.title, styles.title, { color: colors.text }]}>
+          {t('my-songs')}
+        </Text>
+        <View style={styles.headerActions}>
+          <IconButton icon={faListUl} label={t('setlists')} onPress={() => router.push('/setlists')} />
+          <IconButton icon={faSliders} label={t('settings')} onPress={() => router.push('/settings')} />
+        </View>
+      </View>
 
-			<View
-				style={[
-					styles.footer,
-					{
-						backgroundColor: colors.background,
-						borderTopColor: colors.border,
-						paddingBottom: Math.max(insets.bottom, 12),
-					},
-				]}>
-				{unlimitedSongs ? null : (
-					<Text style={[styles.limitText, { color: colors.muted }]}>
-						{t('custom-song-count', { count: customSongCount, limit: FREE_CUSTOM_SONG_LIMIT })}
-					</Text>
-				)}
-				<Button title={t('add-songs')} onPress={addSong} color={colors.accent} />
-			</View>
-			{upgradePrompt}
+      <FlatList
+        data={orderedSongs}
+        keyExtractor={(song) => String(song.id)}
+        contentContainerStyle={styles.listContent}
+        ListEmptyComponent={<Text style={[Type.body, styles.empty, { color: colors.textMuted }]}>{t('no-songs-yet')}</Text>}
+        renderItem={({ item }) => (
+          <Swipeable
+            overshootRight={false}
+            rightThreshold={40}
+            renderRightActions={() => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('delete-song', { song: item.name })}
+                onPress={() => setPendingDelete(item)}
+                style={[styles.deleteAction, { backgroundColor: colors.danger }]}>
+                <FontAwesomeIcon icon={faTrashCan} color={colors.onDanger} />
+                <Text style={[styles.deleteActionText, { color: colors.onDanger }]}>{t('delete')}</Text>
+              </Pressable>
+            )}>
+            <SongCard
+              song={item}
+              favorite={favoriteIds.includes(item.id)}
+              onOpen={() => router.push({ pathname: '/songs/[id]', params: { id: String(item.id) } })}
+              onToggleFavorite={() => void favoritesService.toggle(item.id)}
+            />
+          </Swipeable>
+        )}
+      />
 
-			<Modal
-				visible={pendingDelete !== null}
-				transparent
-				animationType="fade"
-				onRequestClose={() => setPendingDelete(null)}>
-				<View style={[styles.confirmOverlay, { backgroundColor: colors.scrim }]}>
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel={t('cancel')}
-						onPress={() => setPendingDelete(null)}
-						style={StyleSheet.absoluteFill}
-					/>
-					<View style={[styles.confirmDialog]}>
-						<Text style={[styles.confirmTitle, { color: colors.text }]}>{t('delete-song-title')}</Text>
-						<Text style={[styles.confirmMessage, { color: colors.muted }]}>
-							{t('delete-song-message', { song: pendingDelete?.name ?? '' })}
-						</Text>
-						<View style={styles.confirmActions}>
-							<Pressable
-								accessibilityRole="button"
-								onPress={() => setPendingDelete(null)}
-								style={[styles.cancelButton, { borderColor: colors.border }]}>
-								<Text style={[styles.cancelButtonText, { color: colors.text }]}>{t('cancel')}</Text>
-							</Pressable>
-							<Pressable
-								accessibilityRole="button"
-								onPress={confirmDelete}
-								style={[styles.confirmDeleteButton, { backgroundColor: colors.danger }]}>
-								<Text style={[styles.confirmDeleteText, { color: colors.dangerForeground }]}>
-									{t('delete')}
-								</Text>
-							</Pressable>
-						</View>
-					</View>
-				</View>
-			</Modal>
-		</View>
-	);
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        {unlimitedSongs ? null : (
+          <View style={styles.limit}>
+            <Text style={[Type.meta, styles.limitText, { color: colors.textMuted }]}>
+              {t('custom-song-count', { count: customSongCount, limit: FREE_CUSTOM_SONG_LIMIT })}
+            </Text>
+            <View style={styles.limitBlocks} importantForAccessibility="no-hide-descendants">
+              {Array.from({ length: FREE_CUSTOM_SONG_LIMIT }, (_, index) => (
+                <View
+                  key={index}
+                  style={[
+                    styles.limitBlock,
+                    {
+                      backgroundColor: index < customSongCount ? colors.accent : colors.border,
+                      borderTopLeftRadius: index === 0 ? 5 : 2,
+                      borderBottomLeftRadius: index === 0 ? 5 : 2,
+                      borderTopRightRadius: index === FREE_CUSTOM_SONG_LIMIT - 1 ? 5 : 2,
+                      borderBottomRightRadius: index === FREE_CUSTOM_SONG_LIMIT - 1 ? 5 : 2,
+                    },
+                  ]}
+                />
+              ))}
+            </View>
+          </View>
+        )}
+        <PrimaryButton label={t('add-song-title')} icon={faPlus} onPress={addSong} />
+      </View>
+      {upgradePrompt}
+
+      <Modal
+        visible={pendingDelete !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingDelete(null)}>
+        <View style={[styles.confirmOverlay, { backgroundColor: colors.scrim }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('cancel')}
+            onPress={() => setPendingDelete(null)}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={[styles.confirmDialog, { backgroundColor: colors.surfaceRaised }]} accessibilityViewIsModal>
+            <Text style={[Type.songName, { color: colors.text }]}>{t('delete-song-title')}</Text>
+            <Text style={[Type.body, styles.confirmMessage, { color: colors.textMuted }]}>
+              {t('delete-song-message', { song: pendingDelete?.name ?? '' })}
+            </Text>
+            <View style={styles.confirmActions}>
+              <PrimaryButton
+                label={t('cancel')}
+                variant="raised"
+                fill={colors.border}
+                height={48}
+                onPress={() => setPendingDelete(null)}
+              />
+              <PrimaryButton
+                label={t('delete')}
+                fill={colors.danger}
+                textColor={colors.onDanger}
+                height={48}
+                onPress={confirmDelete}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+function SongCard({
+  song,
+  favorite,
+  onOpen,
+  onToggleFavorite,
+}: {
+  song: Song;
+  favorite: boolean;
+  onOpen: () => void;
+  onToggleFavorite: () => void;
+}) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const key = song.originalKey ? formatKey(song.originalKey) : undefined;
+
+  return (
+    <View style={[styles.card, { backgroundColor: colors.surface }]}>
+      {/* The whole card opens the song; the star sits on top and only toggles the favourite. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[song.name, song.artist, key ? t('key-label', { key }) : undefined].filter(Boolean).join(', ')}
+        onPress={onOpen}
+        style={({ pressed }) => [styles.cardPress, { opacity: pressed ? 0.85 : 1 }]}>
+        <View style={styles.cardRow}>
+          <View style={[styles.keyTile, { backgroundColor: colors.accent }]}>
+            {key ? (
+              <Text
+                maxFontSizeMultiplier={1}
+                adjustsFontSizeToFit
+                numberOfLines={1}
+                style={[styles.keyText, { color: colors.onAccent }]}>
+                {key}
+              </Text>
+            ) : (
+              <FontAwesomeIcon icon={faMusic} size={22} color={colors.onAccent} />
+            )}
+          </View>
+          <View style={styles.cardText}>
+            <Text style={[Type.songName, { color: colors.text }]}>{song.name}</Text>
+            <Text style={[Type.meta, { color: colors.textMuted }]}>{song.artist}</Text>
+          </View>
+          <View style={styles.starSpace} />
+        </View>
+        <StructureMap song={song} size="list" />
+      </Pressable>
+      <IconButton
+        icon={faStar}
+        label={t('favorite-song', { song: song.name })}
+        selected={favorite}
+        color={favorite ? colors.accentText : colors.border}
+        background="transparent"
+        onPress={onToggleFavorite}
+        style={styles.star}
+      />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-	screen: {
-		flex: 1,
-	},
-	listContent: {
-		paddingHorizontal: 16,
-		paddingTop: 8,
-		paddingBottom: 16,
-	},
-	rowPressable: {
-		marginVertical: 4,
-	},
-	listItem: {
-		minHeight: 76,
-		flexDirection: 'row',
-		alignItems: 'center',
-		paddingHorizontal: 8,
-	},
-	listItemIndex: {
-		width: 40,
-		alignItems: 'center',
-	},
-	listItemIndexText: {
-		fontSize: 13,
-		fontWeight: '600',
-	},
-	listItemContent: {
-		flex: 1,
-		gap: 3,
-	},
-	songName: {
-		fontSize: 17,
-		fontWeight: '700',
-	},
-	artist: {
-		fontSize: 14,
-	},
-	iconArea: {
-		width: 36,
-		alignItems: 'center',
-	},
-	headerActions: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		gap: 4,
-		backgroundColor: 'transparent',
-	},
-	headerButton: {
-		width: 36,
-		height: 36,
-		alignItems: 'center',
-		justifyContent: 'center',
-	},
-	limitText: {
-		textAlign: 'center',
-		fontSize: 12,
-		marginBottom: 2,
-	},
-	deleteAction: {
-		width: 92,
-		marginVertical: 4,
-		marginLeft: 8,
-		borderRadius: 8,
-		alignItems: 'center',
-		justifyContent: 'center',
-		gap: 5,
-	},
-	deleteActionText: {
-		fontSize: 12,
-		fontWeight: '700',
-	},
-	empty: {
-		paddingTop: 32,
-		textAlign: 'center',
-		fontSize: 16,
-	},
-	footer: {
-		borderTopWidth: StyleSheet.hairlineWidth,
-		paddingTop: 10,
-		paddingHorizontal: 24,
-	},
-	confirmOverlay: {
-		flex: 1,
-		justifyContent: 'center',
-		alignItems: 'center',
-		padding: 24,
-	},
-	confirmDialog: {
-		width: '100%',
-		maxWidth: 420,
-		padding: 22,
-		borderRadius: 14,
-	},
-	confirmTitle: {
-		fontSize: 20,
-		fontWeight: '700',
-	},
-	confirmMessage: {
-		marginTop: 10,
-		fontSize: 15,
-		lineHeight: 21,
-	},
-	confirmActions: {
-		flexDirection: 'row',
-		justifyContent: 'flex-end',
-		gap: 10,
-		marginTop: 24,
-	},
-	cancelButton: {
-		minHeight: 44,
-		justifyContent: 'center',
-		paddingHorizontal: 16,
-		borderWidth: 1,
-		borderRadius: 8,
-	},
-	cancelButtonText: {
-		fontSize: 14,
-		fontWeight: '600',
-	},
-	confirmDeleteButton: {
-		minHeight: 44,
-		justifyContent: 'center',
-		paddingHorizontal: 16,
-		borderRadius: 8,
-	},
-	confirmDeleteText: {
-		fontSize: 14,
-		fontWeight: '700',
-	},
+  screen: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: Spacing.screen,
+    paddingBottom: 18,
+  },
+  title: {
+    flex: 1,
+    paddingLeft: 4,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  listContent: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 720,
+    paddingHorizontal: Spacing.screen,
+    paddingBottom: 16,
+    gap: 10,
+  },
+  card: {
+    borderRadius: Radius.card,
+  },
+  cardPress: {
+    padding: 14,
+    gap: 14,
+  },
+  cardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  keyTile: {
+    width: 54,
+    height: 54,
+    borderRadius: Radius.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  keyText: {
+    fontFamily: Fonts.narrow,
+    fontSize: 28,
+  },
+  cardText: {
+    flex: 1,
+  },
+  starSpace: {
+    width: 44,
+  },
+  star: {
+    position: 'absolute',
+    top: 19,
+    right: 14,
+  },
+  deleteAction: {
+    width: 92,
+    marginLeft: 8,
+    borderRadius: Radius.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  deleteActionText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  empty: {
+    paddingTop: 32,
+    textAlign: 'center',
+  },
+  footer: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 720,
+    paddingTop: 10,
+    paddingHorizontal: Spacing.screen,
+    gap: 16,
+  },
+  limit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 4,
+  },
+  limitText: {
+    flexShrink: 1,
+  },
+  limitBlocks: {
+    flexDirection: 'row',
+    gap: 3,
+  },
+  limitBlock: {
+    width: 20,
+    height: 8,
+  },
+  confirmOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  confirmDialog: {
+    width: '100%',
+    maxWidth: 420,
+    padding: 22,
+    borderRadius: Radius.card,
+  },
+  confirmMessage: {
+    marginTop: 10,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 24,
+  },
 });

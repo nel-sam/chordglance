@@ -20,18 +20,18 @@ export default function UpgradeScreen() {
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={[styles.title, { color: colors.text }]}>{t('pro-title')}</Text>
-      <Text style={[styles.subtitle, { color: colors.muted }]}>{t('pro-subtitle', { limit: FREE_CUSTOM_SONG_LIMIT })}</Text>
+      <Text style={[styles.subtitle, { color: colors.textMuted }]}>{t('pro-subtitle', { limit: FREE_CUSTOM_SONG_LIMIT })}</Text>
 
       <View style={styles.benefits}>
         {benefits.map((key) => (
           <View key={key} style={styles.benefit}>
-            <FontAwesomeIcon icon={faCheck} color={colors.accent} />
+            <FontAwesomeIcon icon={faCheck} color={colors.accentText} />
             <Text style={[styles.benefitText, { color: colors.text }]}>{t(key)}</Text>
           </View>
         ))}
       </View>
 
-      <View style={[styles.notice, { backgroundColor: colors.noteSurface, borderLeftColor: colors.accent }]}>
+      <View style={[styles.notice, { backgroundColor: colors.surface, borderLeftColor: colors.accent }]}>
         <Text style={[styles.noticeText, { color: colors.text }]}>
           {isPro ? t('pro-active') : t('pro-coming-soon')}
         </Text>

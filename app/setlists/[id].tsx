@@ -3,10 +3,11 @@ import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, FlatList, Modal, Pressable, StyleSheet } from 'react-native';
+import { FlatList, Modal, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, View } from '../../components/Themed';
+import { PrimaryButton } from '../../components/ui/PrimaryButton';
 import { useUpgradePrompt } from '../../components/UpgradePrompt';
 import Colors from '../../constants/Colors';
 import useColorScheme from '../../hooks/useColorScheme';
@@ -31,7 +32,7 @@ export default function SetlistScreen() {
   if (!setlist) {
     return (
       <View style={styles.screen}>
-        <Text style={[styles.empty, { color: colors.muted }]}>{t('setlist-not-found')}</Text>
+        <Text style={[styles.empty, { color: colors.textMuted }]}>{t('setlist-not-found')}</Text>
       </View>
     );
   }
@@ -64,18 +65,18 @@ export default function SetlistScreen() {
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: setlist.name, headerBackTitle: t('back') }} />
+      <Stack.Screen options={{ title: setlist.name }} />
       <FlatList
         data={entries}
         keyExtractor={(entry) => `${entry.song!.id}-${entry.index}`}
         contentContainerStyle={styles.list}
-        ListEmptyComponent={<Text style={[styles.empty, { color: colors.muted }]}>{t('setlist-empty')}</Text>}
+        ListEmptyComponent={<Text style={[styles.empty, { color: colors.textMuted }]}>{t('setlist-empty')}</Text>}
         renderItem={({ item, index }) => (
           <View style={[styles.row, { borderBottomColor: colors.border }]}>
-            <Text style={[styles.position, { color: colors.muted }]}>{index + 1}</Text>
+            <Text style={[styles.position, { color: colors.textMuted }]}>{index + 1}</Text>
             <Pressable accessibilityRole="button" onPress={() => openSong(item.song!.id)} style={styles.rowMain}>
-              <Text style={[styles.name, { color: colors.accent }]}>{item.song!.name}</Text>
-              <Text style={[styles.artist, { color: colors.muted }]}>{item.song!.artist}</Text>
+              <Text style={[styles.name, { color: colors.accentText }]}>{item.song!.name}</Text>
+              <Text style={[styles.artist, { color: colors.textMuted }]}>{item.song!.artist}</Text>
             </Pressable>
             {unlocked ? (
               <>
@@ -103,27 +104,28 @@ export default function SetlistScreen() {
       />
 
       <View style={[styles.footer, { borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 10) }]}>
-        <Button
-          title={t('add-songs-to-setlist')}
+        <PrimaryButton
+          label={t('add-songs-to-setlist')}
+          variant="raised"
+          height={48}
           onPress={() => (unlocked ? setAdding(true) : promptUpgrade(Features.SETLISTS))}
-          color={colors.accent}
         />
         <Pressable
           accessibilityRole="button"
           disabled={playable.length === 0}
           onPress={() => openSong(playable[0])}
-          style={[styles.play, { backgroundColor: playable.length === 0 ? colors.disabledSurface : colors.accent }]}>
-          <FontAwesomeIcon icon={faPlay} size={12} color={colors.accentForeground} />
-          <Text style={[styles.playText, { color: colors.accentForeground }]}>{t('play-setlist')}</Text>
+          style={[styles.play, { backgroundColor: playable.length === 0 ? colors.border : colors.accent }]}>
+          <FontAwesomeIcon icon={faPlay} size={12} color={colors.onAccent} />
+          <Text style={[styles.playText, { color: colors.onAccent }]}>{t('play-setlist')}</Text>
         </Pressable>
       </View>
 
       <Modal visible={adding} animationType="slide" transparent onRequestClose={() => setAdding(false)}>
         <View style={[styles.sheetOverlay, { backgroundColor: colors.scrim }]}>
-          <View style={[styles.sheet, { borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <View style={[styles.sheet, { backgroundColor: colors.surfaceRaised, borderColor: colors.surfaceRaised, paddingBottom: Math.max(insets.bottom, 12) }]}>
             <View style={styles.sheetHeader}>
               <Text style={[styles.sheetTitle, { color: colors.text }]}>{t('add-songs-to-setlist')}</Text>
-              <Button title={t('done')} onPress={() => setAdding(false)} color={colors.accent} />
+              <PrimaryButton label={t('done')} height={44} onPress={() => setAdding(false)} />
             </View>
             <FlatList
               data={songs}
@@ -139,10 +141,10 @@ export default function SetlistScreen() {
                     onPress={() => run(() => setlistService.addSong(setlist.id, item.id))}
                     style={[styles.row, { borderBottomColor: colors.border }]}>
                     <View style={styles.rowMain}>
-                      <Text style={[styles.name, { color: included ? colors.muted : colors.text }]}>{item.name}</Text>
-                      <Text style={[styles.artist, { color: colors.muted }]}>{item.artist}</Text>
+                      <Text style={[styles.name, { color: included ? colors.textMuted : colors.text }]}>{item.name}</Text>
+                      <Text style={[styles.artist, { color: colors.textMuted }]}>{item.artist}</Text>
                     </View>
-                    <FontAwesomeIcon icon={included ? faXmark : faPlus} size={14} color={included ? colors.disabledText : colors.accent} />
+                    <FontAwesomeIcon icon={included ? faXmark : faPlus} size={14} color={included ? colors.textMuted : colors.accent} />
                   </Pressable>
                 );
               }}
@@ -175,7 +177,7 @@ function IconButton({
       disabled={disabled}
       onPress={onPress}
       style={styles.iconButton}>
-      <FontAwesomeIcon icon={icon} size={14} color={disabled ? colors.disabledText : colors.muted} />
+      <FontAwesomeIcon icon={icon} size={14} color={disabled ? colors.textMuted : colors.textMuted} />
     </Pressable>
   );
 }
@@ -258,8 +260,8 @@ const styles = StyleSheet.create({
     maxHeight: '80%',
     borderWidth: 1,
     borderBottomWidth: 0,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     paddingHorizontal: 16,
     paddingTop: 12,
   },

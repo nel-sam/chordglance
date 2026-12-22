@@ -75,6 +75,14 @@ export class SettingsService {
     this.store.setState(settings);
   }
 
+  /** Back to the defaults. Unknown fields kept from newer versions are dropped too. */
+  async reset(): Promise<void> {
+    this.extra = {};
+    this.canPersist = true;
+    this.store.setState({ ...DEFAULT_SETTINGS });
+    await this.write({ ...DEFAULT_SETTINGS });
+  }
+
   get(): Settings {
     return this.store.getState();
   }

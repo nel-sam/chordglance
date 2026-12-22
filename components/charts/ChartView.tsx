@@ -1,10 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
 import { Song } from '../../models/chords';
 import { NashvilleKeyMode, VISUALIZATIONS, VisualizationId } from '../../services/settingsService';
-import { Text } from '../Themed';
-import { useChartColors } from './chartShared';
+import { SegmentedControl } from '../ui/SegmentedControl';
 import { CompactView } from './CompactView';
 import { JazzChartView } from './JazzChartView';
 import { NashvilleView } from './NashvilleView';
@@ -26,6 +24,7 @@ export function ChartView({
   song,
   originalSong,
   nashvilleKeyMode,
+  availableHeight,
 }: {
   visualization: VisualizationId;
   /** The song as currently displayed (possibly transposed). */
@@ -33,6 +32,8 @@ export function ChartView({
   /** The song in its original key, for Nashville numbers when set to use the original key. */
   originalSong: Song;
   nashvilleKeyMode: NashvilleKeyMode;
+  /** Height between the view tabs and the transpose bar, for views that fit the screen. */
+  availableHeight?: number;
 }) {
   switch (visualization) {
   case 'table':
@@ -41,11 +42,15 @@ export function ChartView({
     return <JazzChartView song={song} />;
   case 'nashville':
     return (
-      <NashvilleView song={nashvilleKeyMode === 'original' ? originalSong : song} keyMode={nashvilleKeyMode} />
+      <NashvilleView
+        song={nashvilleKeyMode === 'original' ? originalSong : song}
+        keyMode={nashvilleKeyMode}
+        availableHeight={availableHeight}
+      />
     );
   case 'compact':
   default:
-    return <CompactView song={song} />;
+    return <CompactView song={song} availableHeight={availableHeight} />;
   }
 }
 
@@ -57,49 +62,14 @@ export function VisualizationSwitcher({
   onChange: (value: VisualizationId) => void;
 }) {
   const { t } = useTranslation();
-  const colors = useChartColors();
-
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.switcher}>
-      {VISUALIZATIONS.map((id) => {
-        const selected = id === value;
-        return (
-          <Pressable
-            key={id}
-            accessibilityRole="button"
-            accessibilityState={{ selected }}
-            onPress={() => onChange(id)}
-            style={[
-              styles.option,
-              {
-                backgroundColor: selected ? colors.accent : colors.choiceSurface,
-                borderColor: selected ? colors.accent : colors.border,
-              },
-            ]}>
-            <Text style={[styles.optionText, { color: selected ? colors.accentForeground : colors.text }]}>
-              {t(visualizationLabelKeys[id])}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
+    <SegmentedControl
+      variant="tab"
+      options={VISUALIZATIONS.map((id) => ({ value: id, label: t(visualizationLabelKeys[id]) }))}
+      selected={value}
+      onSelect={onChange}
+      height={44}
+      fontSize={16}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  switcher: {
-    gap: 8,
-    paddingVertical: 2,
-  },
-  option: {
-    minHeight: 36,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderRadius: 18,
-  },
-  optionText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-});

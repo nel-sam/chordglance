@@ -1,42 +1,60 @@
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, useWindowDimensions } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { sectionTitle } from '../sectionNames';
-import { Text, View } from '../Themed';
-import { ArrangementLine, ChartProps, defaultRenderChord, repeatLabel, useChartColors } from './chartShared';
+import { sectionTone, Type } from '../../constants/theme';
+import useTheme from '../../hooks/useTheme';
+import { sectionName } from '../sectionNames';
+import { ChordTiles } from '../song/ChordTiles';
+import { COMPACT, compactLayout, sectionTiles } from '../song/layout';
+import { Text } from '../Themed';
+import { ChartProps, defaultRenderChord, repeatLabel } from './chartShared';
 
-/** Each unique section once, label on the left and its chords on the right. Built for quick glances. */
-export function CompactView({ song, renderChord = defaultRenderChord }: ChartProps) {
+/**
+ * Each section once, as big chord tiles sized so the whole song fits on one screen.
+ * It scrolls only when the song does not fit even at the smallest tile size.
+ */
+export function CompactView({ song, renderChord = defaultRenderChord, availableHeight }: ChartProps) {
   const { t } = useTranslation();
-  const colors = useChartColors();
-  const { width } = useWindowDimensions();
-  const wide = width >= 600;
+  const { colors, tones } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const sections = song.sections.map((section) => ({
+    section,
+    tiles: sectionTiles(section).map((bar) => bar.map(renderChord)),
+  }));
+  const layout = compactLayout(
+    sections.map(({ section, tiles }) => ({ tiles: tiles.length, hasNotes: !!section.notes })),
+    availableHeight ?? 600,
+    fontScale,
+  );
 
   return (
-    <View testID="chart-compact">
-      <ArrangementLine song={song} />
-      {song.sections.map((section) => {
+    <View testID="chart-compact" style={styles.view}>
+      {sections.map(({ section, tiles }, index) => {
         const repeat = repeatLabel(section.repeat);
         return (
-          <View key={section.id} style={[styles.row, { borderBottomColor: colors.border }]}>
-            <Text
-              numberOfLines={2}
-              style={[styles.label, { width: wide ? 160 : 104, color: colors.accent }]}>
-              {sectionTitle(section, t)}
-            </Text>
-            <View style={styles.body}>
-              <View style={styles.chords}>
-                {section.chords.map((chord, index) => (
-                  <Text key={index} style={[styles.chord, wide && styles.chordWide, { color: colors.text }]}>
-                    {renderChord(chord)}
-                  </Text>
-                ))}
-                {repeat ? <Text style={[styles.repeat, { color: colors.muted }]}>{repeat}</Text> : null}
-              </View>
-              {section.notes ? (
-                <Text style={[styles.notes, { color: colors.muted }]}>{section.notes}</Text>
+          <View key={section.id} style={styles.section}>
+            <View style={styles.header}>
+              <Text style={[Type.sectionName, styles.name, { color: colors.text }]} numberOfLines={1}>
+                {sectionName(section, song.sections, t)}
+              </Text>
+              {repeat ? (
+                <Text
+                  accessibilityLabel={t('plays-times', { count: section.repeat })}
+                  style={[Type.sectionName, { color: colors.textMuted }]}>
+                  {repeat}
+                </Text>
               ) : null}
             </View>
+            {section.notes ? (
+              <Text style={[styles.notes, { color: colors.textMuted }]}>{section.notes}</Text>
+            ) : null}
+            <ChordTiles
+              tiles={tiles}
+              tone={tones[sectionTone(section)]}
+              columns={layout.columns[index]}
+              tileHeight={layout.tileHeight}
+              fontSize={layout.fontSize}
+            />
           </View>
         );
       })}
@@ -45,41 +63,24 @@ export function CompactView({ song, renderChord = defaultRenderChord }: ChartPro
 }
 
 const styles = StyleSheet.create({
-  row: {
+  view: {
+    gap: COMPACT.sectionGap,
+  },
+  section: {
+    gap: COMPACT.nameGap,
+  },
+  header: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 2,
   },
-  label: {
-    fontSize: 13,
-    fontWeight: '700',
-    paddingTop: 4,
-  },
-  body: {
+  name: {
     flex: 1,
   },
-  chords: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    columnGap: 16,
-    rowGap: 4,
-  },
-  chord: {
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  chordWide: {
-    fontSize: 24,
-  },
-  repeat: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
   notes: {
-    marginTop: 4,
-    fontSize: 13,
+    fontSize: 15,
+    lineHeight: COMPACT.noteLineHeight,
+    paddingHorizontal: 2,
   },
 });

@@ -1,12 +1,17 @@
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
 import { visualizationLabelKeys } from '../components/charts/ChartView';
 import { Text, View } from '../components/Themed';
+import { BottomSheet } from '../components/ui/BottomSheet';
+import { PrimaryButton } from '../components/ui/PrimaryButton';
 import Colors from '../constants/Colors';
 import useColorScheme from '../hooks/useColorScheme';
-import { settingsService } from '../services';
+import { eraseAllData, settingsService } from '../services';
 import {
   NASHVILLE_KEY_MODES,
   THEMES,
@@ -20,6 +25,22 @@ export default function SettingsScreen() {
   const colors = Colors[useColorScheme()];
   const settings = useSettings();
   const { isPro } = usePremium();
+  const [confirmingErase, setConfirmingErase] = useState(false);
+  const [erasing, setErasing] = useState(false);
+
+  const erase = async () => {
+    setErasing(true);
+    try {
+      await eraseAllData();
+    } finally {
+      setErasing(false);
+      setConfirmingErase(false);
+    }
+    // Other screens may show songs or setlists that no longer exist.
+    if (router.canDismiss()) {
+      router.dismissAll();
+    }
+  };
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
@@ -48,7 +69,7 @@ export default function SettingsScreen() {
 
       <View style={[styles.group, { borderTopColor: colors.border }]}>
         <Text style={[styles.groupTitle, { color: colors.text }]}>{t('plan')}</Text>
-        <Text style={[styles.description, { color: colors.muted }]}>
+        <Text style={[styles.description, { color: colors.textMuted }]}>
           {isPro ? t('plan-pro') : t('plan-free')}
         </Text>
         {isPro ? null : (
@@ -56,10 +77,55 @@ export default function SettingsScreen() {
             accessibilityRole="button"
             onPress={() => router.push('/upgrade')}
             style={[styles.upgrade, { backgroundColor: colors.accent }]}>
-            <Text style={[styles.upgradeText, { color: colors.accentForeground }]}>{t('upgrade-to-pro')}</Text>
+            <Text style={[styles.upgradeText, { color: colors.onAccent }]}>{t('upgrade-to-pro')}</Text>
           </Pressable>
         )}
       </View>
+
+      <View style={[styles.group, { borderTopColor: colors.border }]}>
+        <Text style={[styles.groupTitle, { color: colors.text }]}>{t('erase-data')}</Text>
+        <Text style={[styles.description, { color: colors.textMuted }]}>{t('erase-data-hint')}</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setConfirmingErase(true)}
+          style={[styles.eraseButton, { borderColor: colors.danger }]}>
+          <Text style={[styles.upgradeText, { color: colors.danger }]}>{t('erase-data-button')}</Text>
+        </Pressable>
+      </View>
+
+      <BottomSheet
+        visible={confirmingErase}
+        onClose={() => (erasing ? undefined : setConfirmingErase(false))}
+        testID="erase-sheet">
+        <View style={styles.sheetContent}>
+          <View style={[styles.warningIcon, { backgroundColor: colors.danger }]}>
+            <FontAwesomeIcon icon={faTriangleExclamation} size={24} color={colors.onDanger} />
+          </View>
+          <Text accessibilityRole="header" style={[styles.sheetTitle, { color: colors.text }]}>
+            {t('erase-data-title')}
+          </Text>
+          <Text style={[styles.sheetMessage, { color: colors.textMuted }]}>{t('erase-data-message')}</Text>
+          <Text style={[styles.sheetMessage, styles.sheetWarning, { color: colors.danger }]}>
+            {t('erase-data-warning')}
+          </Text>
+          <View style={styles.sheetButtons}>
+            <PrimaryButton
+              label={t('erase-data-confirm')}
+              fill={colors.danger}
+              textColor={colors.onDanger}
+              disabled={erasing}
+              onPress={() => void erase()}
+            />
+            <PrimaryButton
+              label={t('cancel')}
+              variant="raised"
+              fill={colors.surface}
+              disabled={erasing}
+              onPress={() => setConfirmingErase(false)}
+            />
+          </View>
+        </View>
+      </BottomSheet>
     </ScrollView>
   );
 }
@@ -82,7 +148,7 @@ function SettingGroup<T extends string>({
   return (
     <View style={[styles.group, { borderTopColor: colors.border }]} accessibilityRole="radiogroup">
       <Text style={[styles.groupTitle, { color: colors.text }]}>{title}</Text>
-      {description ? <Text style={[styles.description, { color: colors.muted }]}>{description}</Text> : null}
+      {description ? <Text style={[styles.description, { color: colors.textMuted }]}>{description}</Text> : null}
       {options.map((option) => {
         const isSelected = option.value === selected;
         return (
@@ -157,7 +223,44 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 18,
-    borderRadius: 8,
+    borderRadius: 18,
+    marginTop: 8,
+  },
+  eraseButton: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    borderRadius: 18,
+    borderWidth: 2,
+    marginTop: 8,
+  },
+  sheetContent: {
+    backgroundColor: 'transparent',
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  warningIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetTitle: {
+    fontSize: 24,
+    fontWeight: '800',
+  },
+  sheetMessage: {
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  sheetWarning: {
+    fontWeight: '700',
+  },
+  sheetButtons: {
+    backgroundColor: 'transparent',
+    gap: 8,
     marginTop: 8,
   },
   upgradeText: {

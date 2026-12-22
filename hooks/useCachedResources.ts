@@ -1,3 +1,5 @@
+import { Archivo_500Medium, Archivo_600SemiBold, Archivo_700Bold, Archivo_800ExtraBold } from '@expo-google-fonts/archivo';
+import { ArchivoNarrow_700Bold } from '@expo-google-fonts/archivo-narrow';
 import { FontAwesome } from '@expo/vector-icons';
 import * as Font from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -18,6 +20,11 @@ export default function useCachedResources() {
         await Promise.all([
           Font.loadAsync({
             ...FontAwesome.font,
+            Archivo_500Medium,
+            Archivo_600SemiBold,
+            Archivo_700Bold,
+            Archivo_800ExtraBold,
+            ArchivoNarrow_700Bold,
             'space-mono': require('../assets/fonts/SpaceMono-Regular.ttf'),
           }),
           loadAppData(),

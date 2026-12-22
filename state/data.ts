@@ -53,10 +53,13 @@ export const bundledSongs: readonly Song[] = [
     originalKey: { root: 'G', mode: 'major' },
     sections: [
       {
+        // The whole song, chorus and bridge included, is this one progression.
         id: 'creep-verse',
         label: [
           SongSections.Verse,
           SongSections.Intro,
+          SongSections.Chorus,
+          SongSections.Bridge,
         ],
         chords: [
           { root: 'G' },
@@ -66,8 +69,9 @@ export const bundledSongs: readonly Song[] = [
         ],
       },
       {
-        id: 'creep-pre-chorus',
-        label: [SongSections.PreChorus, SongSections.Outro],
+        // The last line resolves to G.
+        id: 'creep-outro',
+        label: [SongSections.Outro],
         chords: [{ root: 'G' }],
       },
     ]

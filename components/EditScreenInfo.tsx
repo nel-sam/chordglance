@@ -8,7 +8,7 @@ import { Text, View, useThemeColor } from './Themed';
 
 export default function EditScreenInfo({ path }: { path: string }) {
   const colorScheme = useColorScheme();
-  const secondaryText = useThemeColor({}, 'muted');
+  const secondaryText = useThemeColor({}, 'textMuted');
 
   return (
     <View>
@@ -21,7 +21,7 @@ export default function EditScreenInfo({ path }: { path: string }) {
           style={[
             styles.codeHighlightContainer,
             styles.homeScreenFilename,
-            { backgroundColor: Colors[colorScheme].codeSurface },
+            { backgroundColor: Colors[colorScheme].surface },
           ]}>
           <MonoText>{path}</MonoText>
         </View>

@@ -66,6 +66,12 @@ export class SetlistService {
     this.store.setState({ loaded: true, setlists: migrateSetlists(result.status === 'ok' ? result.value : undefined) });
   }
 
+  /** Delete every setlist. Allowed without Pro, like deleting one. */
+  async reset(): Promise<void> {
+    this.canPersist = true;
+    await this.save([]);
+  }
+
   getSetlists(): Setlist[] {
     return this.store.getState().setlists;
   }

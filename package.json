@@ -22,6 +22,8 @@
     ]
   },
   "dependencies": {
+    "@expo-google-fonts/archivo": "^0.4.2",
+    "@expo-google-fonts/archivo-narrow": "^0.4.2",
     "@expo/dom-webview": "~57.0.1",
     "@expo/log-box": "^57.0.4",
     "@expo/metro-runtime": "~57.0.16",

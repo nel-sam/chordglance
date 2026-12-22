@@ -25,7 +25,7 @@ describe('Pro tier, songs', () => {
     expect(await screen.findByText('Custom 5')).toBeTruthy();
     expect(screen.queryByText(/free songs used/)).toBeNull();
 
-    fireEvent.press(screen.getByText('Add'));
+    fireEvent.press(screen.getByText('Add a song'));
     await waitFor(() => expect(app.getPathname()).toBe('/add-songs'));
     expect(screen.queryByText('Your songbook is growing!')).toBeNull();
   });
@@ -44,8 +44,9 @@ describe('Pro tier, setlists', () => {
     await waitFor(() => expect(app.getPathname()).toMatch(/^\/setlists\/setlist-/));
 
     fireEvent.press(await screen.findByText('Add songs'));
+    const addPolly = await screen.findByLabelText('Add Polly');
     await act(async () => {
-      fireEvent.press(await screen.findByLabelText('Add Polly'));
+      fireEvent.press(addPolly);
     });
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Add Creep'));
@@ -78,8 +79,9 @@ describe('Pro tier, setlists', () => {
     });
     renderApp('/setlists');
     fireEvent.press(await screen.findByLabelText('Delete Gig'));
+    const confirmDelete = await screen.findByText('Delete');
     await act(async () => {
-      fireEvent.press(await screen.findByText('Delete'));
+      fireEvent.press(confirmDelete);
     });
     expect(await screen.findByText('No setlists yet')).toBeTruthy();
     const library = (await readStored(LIBRARY_STORAGE_KEY)) as { songs: { id: number }[] };
@@ -90,12 +92,14 @@ describe('Pro tier, setlists', () => {
 describe('Pro tier, custom sections', () => {
   it('creates a custom section type in the editor', async () => {
     renderApp('/add-songs');
+    fireEvent.press(await screen.findByText('Sections'));
+    fireEvent.press(await screen.findByLabelText('Section type: Verse. Change'));
     fireEvent.press(await screen.findByLabelText('New type'));
     fireEvent.changeText(await screen.findByLabelText('Section type name'), 'Breakdown');
     await act(async () => {
       fireEvent.press(screen.getByText('Add'));
     });
-    expect(await screen.findAllByText('Breakdown')).not.toHaveLength(0);
+    expect(await screen.findAllByText(/Breakdown/)).not.toHaveLength(0);
     const library = (await readStored(LIBRARY_STORAGE_KEY)) as { customSectionTypes: string[] };
     expect(library.customSectionTypes).toEqual(['Breakdown']);
   });

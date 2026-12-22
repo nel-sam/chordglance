@@ -16,3 +16,18 @@ export function sectionTitle(section: Pick<SongSection, 'label' | 'customName'>,
   }
   return names.join(' / ');
 }
+
+/**
+ * The section's title, or "Section 2" when it has no type, numbered by its place in the song.
+ * Use this wherever a section is shown by name.
+ */
+export function sectionName(
+  section: Pick<SongSection, 'id' | 'label' | 'customName'>,
+  sections: readonly Pick<SongSection, 'id'>[],
+  t: TFunction,
+): string {
+  return (
+    sectionTitle(section, t) ||
+    t('section-number', { number: sections.findIndex((item) => item.id === section.id) + 1 })
+  );
+}

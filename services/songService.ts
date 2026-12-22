@@ -44,6 +44,16 @@ export class SongService {
     await this.persist();
   }
 
+  /** Erase every edit and custom song, leaving only the songs that come with the app. */
+  async reset(): Promise<void> {
+    const library = migrateLibrary(undefined, this.bundledSongs);
+    this.knownBundledIds = library.knownBundledIds;
+    // An explicit reset should be saved even if the earlier read failed.
+    this.canPersist = true;
+    this.store.setState({ loaded: true, songs: library.songs, customSectionTypes: library.customSectionTypes });
+    await this.persist();
+  }
+
   getSongs(): Song[] {
     return this.store.getState().songs;
   }

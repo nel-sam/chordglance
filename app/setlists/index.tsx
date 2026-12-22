@@ -1,13 +1,14 @@
-import { faChevronRight, faPen, faTrashCan } from '@fortawesome/free-solid-svg-icons';
+import { faChevronRight, faPen, faPlus, faTrashCan } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, FlatList, Pressable, StyleSheet } from 'react-native';
+import { FlatList, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NameDialog } from '../../components/NameDialog';
 import { Text, View } from '../../components/Themed';
+import { PrimaryButton } from '../../components/ui/PrimaryButton';
 import { useUpgradePrompt } from '../../components/UpgradePrompt';
 import Colors from '../../constants/Colors';
 import useColorScheme from '../../hooks/useColorScheme';
@@ -67,7 +68,7 @@ export default function SetlistsScreen() {
         <Pressable
           accessibilityRole="button"
           onPress={() => promptUpgrade(Features.SETLISTS)}
-          style={[styles.banner, { backgroundColor: colors.noteSurface, borderLeftColor: colors.accent }]}>
+          style={[styles.banner, { backgroundColor: colors.surface, borderLeftColor: colors.accent }]}>
           <Text style={[styles.bannerText, { color: colors.text }]}>{t('setlists-pro-banner')}</Text>
         </Pressable>
       )}
@@ -76,7 +77,7 @@ export default function SetlistsScreen() {
         keyExtractor={(setlist) => setlist.id}
         contentContainerStyle={styles.list}
         ListEmptyComponent={
-          <Text style={[styles.empty, { color: colors.muted }]}>{t('no-setlists-yet')}</Text>
+          <Text style={[styles.empty, { color: colors.textMuted }]}>{t('no-setlists-yet')}</Text>
         }
         renderItem={({ item }) => (
           <View style={[styles.row, { borderBottomColor: colors.border }]}>
@@ -84,8 +85,8 @@ export default function SetlistsScreen() {
               accessibilityRole="button"
               onPress={() => router.push({ pathname: '/setlists/[id]', params: { id: item.id } })}
               style={styles.rowMain}>
-              <Text style={[styles.name, { color: colors.accent }]}>{item.name}</Text>
-              <Text style={[styles.count, { color: colors.muted }]}>
+              <Text style={[styles.name, { color: colors.accentText }]}>{item.name}</Text>
+              <Text style={[styles.count, { color: colors.textMuted }]}>
                 {t('setlist-song-count', { count: item.songIds.length })}
               </Text>
             </Pressable>
@@ -94,21 +95,21 @@ export default function SetlistsScreen() {
               accessibilityLabel={t('rename-setlist', { name: item.name })}
               onPress={() => (unlocked ? setDialog({ mode: 'rename', setlist: item }) : promptUpgrade(Features.SETLISTS))}
               style={styles.iconButton}>
-              <FontAwesomeIcon icon={faPen} size={14} color={colors.muted} />
+              <FontAwesomeIcon icon={faPen} size={14} color={colors.textMuted} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('delete-setlist', { name: item.name })}
               onPress={() => setPendingDelete(item)}
               style={styles.iconButton}>
-              <FontAwesomeIcon icon={faTrashCan} size={14} color={colors.muted} />
+              <FontAwesomeIcon icon={faTrashCan} size={14} color={colors.textMuted} />
             </Pressable>
-            <FontAwesomeIcon icon={faChevronRight} size={12} color={colors.muted} />
+            <FontAwesomeIcon icon={faChevronRight} size={12} color={colors.textMuted} />
           </View>
         )}
       />
       <View style={[styles.footer, { borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 10) }]}>
-        <Button title={t('new-setlist')} onPress={startCreate} color={colors.accent} />
+        <PrimaryButton label={t('new-setlist')} icon={faPlus} onPress={startCreate} />
       </View>
 
       <NameDialog

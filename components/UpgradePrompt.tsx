@@ -31,9 +31,9 @@ export function UpgradePrompt({ feature, onDismiss }: { feature: FeatureId | nul
           onPress={onDismiss}
           style={StyleSheet.absoluteFill}
         />
-        <View style={[styles.dialog, { borderColor: colors.border }]} accessibilityViewIsModal>
+        <View style={[styles.dialog, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]} accessibilityViewIsModal>
           <Text style={[styles.title, { color: colors.text }]}>{t(`upgrade-title-${key}`)}</Text>
-          <Text style={[styles.message, { color: colors.muted }]}>
+          <Text style={[styles.message, { color: colors.textMuted }]}>
             {t(`upgrade-message-${key}`, { limit: FREE_CUSTOM_SONG_LIMIT })}
           </Text>
           <View style={styles.actions}>
@@ -47,7 +47,7 @@ export function UpgradePrompt({ feature, onDismiss }: { feature: FeatureId | nul
               accessibilityRole="button"
               onPress={upgrade}
               style={[styles.primary, { backgroundColor: colors.accent }]}>
-              <Text style={[styles.primaryText, { color: colors.accentForeground }]}>{t('upgrade-to-pro')}</Text>
+              <Text style={[styles.primaryText, { color: colors.onAccent }]}>{t('upgrade-to-pro')}</Text>
             </Pressable>
           </View>
         </View>
@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     padding: 22,
-    borderRadius: 14,
+    borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
   },
   title: {
@@ -97,21 +97,21 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   secondary: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 16,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 14,
   },
   secondaryText: {
     fontSize: 14,
     fontWeight: '600',
   },
   primary: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: 14,
   },
   primaryText: {
     fontSize: 14,

@@ -1,41 +1,69 @@
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, useWindowDimensions } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { Fonts, sectionTone, Type } from '../../constants/theme';
+import useTheme from '../../hooks/useTheme';
 import { Chord, getMeasures, SongSection } from '../../models/chords';
 import { formatJazzChord } from '../../music/theory';
-import { sectionTitle } from '../sectionNames';
-import { Text, View } from '../Themed';
-import { ArrangementLine, ChartProps, repeatLabel, useChartColors } from './chartShared';
+import { sectionName } from '../sectionNames';
+import { Text } from '../Themed';
+import { ChordText } from '../ui/ChordText';
+import { ChartProps } from './chartShared';
+
+const BAR_HEIGHT = 72;
+const THIN = 2;
+const THICK = 7;
+
+/** Section letters: A…Z, then AA, AB… */
+export function sectionLetter(index: number): string {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  return index < letters.length ? letters[index] : letters[Math.floor(index / 26) - 1] + letters[index % 26];
+}
 
 /**
  * Bar-by-bar lead-sheet chart. Bar lines are drawn only where the song says where they are;
- * sections without bar information are shown as a labelled, unmeasured progression.
+ * sections without bar information are shown as an unmeasured progression.
+ * Repeating sections get real repeat signs; the others end with a double bar line.
  */
 export function JazzChartView({ song, renderChord = formatJazzChord }: ChartProps) {
   const { t } = useTranslation();
-  const colors = useChartColors();
+  const { colors, tones } = useTheme();
   const { width } = useWindowDimensions();
   const barsPerRow = width >= 900 ? 8 : width >= 600 ? 6 : 4;
 
   return (
-    <View testID="chart-jazz">
-      <ArrangementLine song={song} />
-      {song.timeSignature ? (
-        <Text style={[styles.meter, { color: colors.muted }]}>
-          {song.timeSignature.beats}/{song.timeSignature.unit}
-        </Text>
-      ) : null}
-      {song.sections.map((section) => (
-        <View key={section.id} style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.accent }]}>{sectionTitle(section, t)}</Text>
-            {section.notes ? (
-              <Text style={[styles.sectionNotes, { color: colors.muted }]}>{section.notes}</Text>
-            ) : null}
+    <View testID="chart-jazz" style={styles.view}>
+      {song.sections.map((section, index) => {
+        const tone = tones[sectionTone(section)];
+        return (
+          <View key={section.id} style={styles.section}>
+            <View style={styles.header}>
+              <View style={[styles.letter, { backgroundColor: tone.fill }]}>
+                <Text style={[styles.letterText, { color: tone.text }]}>{sectionLetter(index)}</Text>
+              </View>
+              <Text style={[Type.sectionName, styles.name, { color: colors.text }]}>{sectionName(section, song.sections, t)}</Text>
+            </View>
+            {section.notes ? <Text style={[styles.notes, { color: colors.textMuted }]}>{section.notes}</Text> : null}
+            <SectionBars section={section} barsPerRow={barsPerRow} renderChord={renderChord} />
           </View>
-          <SectionBars section={section} barsPerRow={barsPerRow} renderChord={renderChord} />
-        </View>
-      ))}
+        );
+      })}
+    </View>
+  );
+}
+
+function RepeatSign({ side, color }: { side: 'start' | 'end'; color: string }) {
+  const lines = [
+    <View key="thick" style={[styles.line, { width: THICK, backgroundColor: color }]} />,
+    <View key="thin" style={[styles.line, { width: THIN, backgroundColor: color }]} />,
+    <View key="dots" style={styles.dots}>
+      <View style={[styles.dot, { backgroundColor: color }]} />
+      <View style={[styles.dot, { backgroundColor: color }]} />
+    </View>,
+  ];
+  return (
+    <View testID={`repeat-${side}`} style={styles.sign}>
+      {side === 'start' ? lines : [...lines].reverse()}
     </View>
   );
 }
@@ -50,22 +78,33 @@ function SectionBars({
   renderChord: (chord: Chord) => string;
 }) {
   const { t } = useTranslation();
-  const colors = useChartColors();
+  const { colors } = useTheme();
   const bars = getMeasures(section);
-  const repeat = repeatLabel(section.repeat);
+  const repeat = section.repeat && section.repeat > 1 ? section.repeat : undefined;
 
   if (!bars) {
+    const rows: Chord[][] = [];
+    for (let start = 0; start < section.chords.length; start += barsPerRow) {
+      rows.push(section.chords.slice(start, start + barsPerRow));
+    }
     return (
-      <View
-        testID={`unmeasured-${section.id}`}
-        style={[styles.unmeasured, { borderColor: colors.border }]}>
-        <Text style={[styles.unmeasuredLabel, { color: colors.muted }]}>{t('unmeasured')}</Text>
-        <View style={styles.unmeasuredChords}>
-          {section.chords.map((chord, index) => (
-            <Text key={index} style={[styles.chord, { color: colors.text }]}>{renderChord(chord)}</Text>
-          ))}
-          {repeat ? <Text style={[styles.repeatCount, { color: colors.muted }]}>{repeat}</Text> : null}
-        </View>
+      <View testID={`unmeasured-${section.id}`}>
+        <Text style={[styles.unmeasuredLabel, { color: colors.textMuted }]}>
+          {t('unmeasured')}
+          {repeat ? `  ·  ×${repeat}` : ''}
+        </Text>
+        {rows.map((row, rowIndex) => (
+          <View key={rowIndex} style={styles.row}>
+            {row.map((chord, index) => (
+              <ChordText key={index} size={34} color={colors.text} align="left" containerStyle={styles.cell}>
+                {renderChord(chord)}
+              </ChordText>
+            ))}
+            {Array.from({ length: barsPerRow - row.length }, (_, index) => (
+              <View key={`empty-${index}`} style={styles.cell} />
+            ))}
+          </View>
+        ))}
       </View>
     );
   }
@@ -81,132 +120,134 @@ function SectionBars({
         const isFirstRow = rowIndex === 0;
         const isLastRow = rowIndex === rows.length - 1;
         return (
-          <View key={rowIndex} style={styles.barRow}>
+          <View key={rowIndex} style={styles.row}>
+            {isFirstRow && repeat ? <RepeatSign side="start" color={colors.accent} /> : null}
             {row.map((bar, barIndex) => {
               const opensRepeat = !!repeat && isFirstRow && barIndex === 0;
-              const closesRepeat = !!repeat && isLastRow && barIndex === row.length - 1;
               return (
-                <View
-                  key={barIndex}
-                  testID="bar"
-                  style={[
-                    styles.bar,
-                    {
-                      borderLeftColor: colors.text,
-                      borderLeftWidth: opensRepeat ? 3 : StyleSheet.hairlineWidth * 2,
-                    },
-                  ]}>
-                  {opensRepeat ? <Text style={[styles.repeatSign, { color: colors.text }]}>:</Text> : null}
+                <View key={barIndex} testID="bar" style={styles.bar}>
+                  {opensRepeat ? null : <View style={[styles.line, { width: THIN, backgroundColor: colors.text }]} />}
                   {bar.map((chord, chordIndex) => (
-                    <Text
+                    <ChordText
                       key={chordIndex}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      style={[styles.chord, styles.barChord, { flex: chord.beats ?? 1, color: colors.text }]}>
+                      size={bar.length > 1 ? 28 : 34}
+                      color={colors.text}
+                      align="left"
+                      padding={8}
+                      containerStyle={{ flex: chord.beats ?? 1, paddingLeft: 8 }}>
                       {renderChord(chord)}
-                    </Text>
+                    </ChordText>
                   ))}
-                  {closesRepeat ? <Text style={[styles.repeatSign, { color: colors.text }]}>:</Text> : null}
                 </View>
               );
             })}
             {/* Empty slots keep bars the same width on a short last row. */}
             {Array.from({ length: barsPerRow - row.length }, (_, index) => (
-              <View key={`empty-${index}`} style={styles.emptyBar} />
+              <View key={`empty-${index}`} style={styles.bar} />
             ))}
-            <View
-              style={[
-                styles.endLine,
-                {
-                  backgroundColor: colors.text,
-                  width: isLastRow ? 3 : StyleSheet.hairlineWidth * 2,
-                },
-              ]}
-            />
+            {!isLastRow ? (
+              <View style={[styles.line, { width: THIN, backgroundColor: colors.text }]} />
+            ) : repeat ? (
+              <View style={styles.endRepeat}>
+                {repeat > 2 ? (
+                  <Text
+                    accessibilityLabel={t('plays-times', { count: repeat })}
+                    style={[styles.repeatCount, { color: colors.accentText }]}>
+                    ×{repeat}
+                  </Text>
+                ) : null}
+                <RepeatSign side="end" color={colors.accent} />
+              </View>
+            ) : (
+              <View testID="double-bar" style={styles.sign}>
+                <View style={[styles.line, { width: THIN, backgroundColor: colors.text }]} />
+                <View style={[styles.line, { width: THIN, backgroundColor: colors.text }]} />
+              </View>
+            )}
           </View>
         );
       })}
-      {repeat ? (
-        <Text style={[styles.repeatCount, styles.repeatUnder, { color: colors.muted }]}>{repeat}</Text>
-      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  meter: {
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 8,
+  view: {
+    gap: 14,
   },
   section: {
-    marginBottom: 22,
+    gap: 10,
   },
-  sectionHeader: {
-    marginBottom: 8,
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+  letter: {
+    minWidth: 30,
+    height: 30,
+    paddingHorizontal: 6,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  sectionNotes: {
-    fontSize: 13,
-    marginTop: 2,
+  letterText: {
+    fontFamily: Fonts.extraBold,
+    fontSize: 17,
   },
-  barRow: {
+  name: {
+    flex: 1,
+  },
+  notes: {
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  row: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    minHeight: 52,
+    height: BAR_HEIGHT,
     marginBottom: 6,
   },
   bar: {
     flex: 1,
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 6,
+    alignItems: 'stretch',
   },
-  emptyBar: {
+  cell: {
     flex: 1,
+    paddingLeft: 2,
   },
-  endLine: {
+  line: {
     alignSelf: 'stretch',
   },
-  chord: {
-    fontSize: 18,
-    fontWeight: '700',
+  sign: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 3,
   },
-  barChord: {
-    textAlign: 'left',
+  dots: {
+    justifyContent: 'center',
+    gap: 10,
+    paddingHorizontal: 3,
   },
-  repeatSign: {
-    fontSize: 20,
-    fontWeight: '900',
-    marginHorizontal: 2,
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  endRepeat: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
   },
   repeatCount: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  repeatUnder: {
-    alignSelf: 'flex-end',
-  },
-  unmeasured: {
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderRadius: 8,
-    padding: 10,
+    fontFamily: Fonts.narrow,
+    fontSize: 16,
+    alignSelf: 'flex-start',
+    marginRight: 2,
   },
   unmeasuredLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    marginBottom: 6,
-  },
-  unmeasuredChords: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    columnGap: 16,
-    rowGap: 4,
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 4,
   },
 });

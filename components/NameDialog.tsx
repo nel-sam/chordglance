@@ -52,9 +52,9 @@ export function NameDialog({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={[styles.overlay, { backgroundColor: colors.scrim }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('cancel')} onPress={onCancel} style={StyleSheet.absoluteFill} />
-        <View style={[styles.dialog, { borderColor: colors.border }]}>
+        <View style={[styles.dialog, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
           <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
-          {message ? <Text style={[styles.message, { color: colors.muted }]}>{message}</Text> : null}
+          {message ? <Text style={[styles.message, { color: colors.textMuted }]}>{message}</Text> : null}
           {needsValue ? (
             <View style={[styles.inputFrame, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <TextInput
@@ -62,7 +62,7 @@ export function NameDialog({
                 autoFocus
                 autoCapitalize="words"
                 placeholder={label}
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={colors.textMuted}
                 value={value}
                 onChangeText={setValue}
                 onSubmitEditing={submit}
@@ -86,14 +86,14 @@ export function NameDialog({
                 styles.button,
                 {
                   backgroundColor: !canSubmit
-                    ? colors.disabledSurface
+                    ? colors.border
                     : destructive ? colors.danger : colors.accent,
                 },
               ]}>
               <Text
                 style={[
                   styles.buttonText,
-                  { color: !canSubmit ? colors.disabledText : destructive ? colors.dangerForeground : colors.accentForeground },
+                  { color: !canSubmit ? colors.textMuted : destructive ? colors.onDanger : colors.onAccent },
                 ]}>
                 {submitLabel ?? t('save')}
               </Text>
@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     padding: 22,
     gap: 14,
-    borderRadius: 14,
+    borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
   },
   title: {
@@ -130,7 +130,7 @@ const styles = StyleSheet.create({
   },
   inputFrame: {
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 14,
   },
   input: {
     minHeight: 50,
@@ -143,10 +143,10 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   button: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 16,
-    borderRadius: 8,
+    borderRadius: 14,
   },
   secondary: {
     borderWidth: 1,

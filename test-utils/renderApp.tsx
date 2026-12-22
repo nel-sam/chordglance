@@ -3,7 +3,7 @@ import { renderRouter } from 'expo-router/testing-library';
 import i18n from 'i18next';
 
 import '../translations/i18n';
-import { setlistService, settingsService, songService } from '../services';
+import { favoritesService, setlistService, settingsService, songService } from '../services';
 
 /** Clear storage, seed it, and load the app's services from it, as a fresh launch would. */
 export async function resetAppData(stored: Record<string, unknown> = {}) {
@@ -11,7 +11,7 @@ export async function resetAppData(stored: Record<string, unknown> = {}) {
   for (const [key, value] of Object.entries(stored)) {
     await AsyncStorage.setItem(key, JSON.stringify(value));
   }
-  await Promise.all([settingsService.load(), songService.load(), setlistService.load()]);
+  await Promise.all([settingsService.load(), songService.load(), setlistService.load(), favoritesService.load()]);
   await i18n.changeLanguage('en');
 }
 
