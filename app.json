@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "minichords",
-    "slug": "minichords",
+    "name": "chordglance",
+    "slug": "chordglance",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
