@@ -141,7 +141,7 @@
   "upgrade-title-custom-sections": "Los tipos de sección propios son parte de Pro",
   "upgrade-message-custom-sections": "Pasa a ChordGlance Pro para nombrar tus propias secciones, como Breakdown, Interludio o Solo de guitarra 2.",
   "upgrade-title-import-export": "Importar y exportar son parte de Pro",
-  "upgrade-message-import-export": "Pasa a ChordGlance Pro para importar y exportar tus canciones.",
+  "upgrade-message-import-export": "Pasa a ChordGlance Pro para pegar hojas de acordes e importar y exportar tus canciones.",
   "setlists": "Listas",
   "new-setlist": "Nueva lista",
   "setlist-name": "Nombre de la lista",
@@ -241,5 +241,7 @@
   "move-count-chords_one": "Se mueve {{count}} acorde.",
   "move-count-chords_other": "Se mueven {{count}} acordes.",
   "move-whole": "Es la sección entera. Elige menos, o cambia el tipo de sección.",
-  "move-confirm": "Mover"
+  "move-confirm": "Mover",
+  "join-next": "Unir con la siguiente sección",
+  "join-next-blocked": "El arreglo toca esta sección y la siguiente por separado, así que no se pueden unir."
 }

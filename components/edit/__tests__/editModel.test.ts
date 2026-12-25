@@ -9,6 +9,7 @@ import {
   deleteChord,
   draftTiles,
   draftToInput,
+  joinWithNextSection,
   moveTilesToNewSection,
   replaceChord,
   SectionDraft,
@@ -209,5 +210,66 @@ describe('moveTilesToNewSection', () => {
 
   it('does nothing for the whole section', () => {
     expect(moveTilesToNewSection(draftWith(null), 1, 0, 4, nextKey)).toBeNull();
+  });
+});
+
+describe('joinWithNextSection', () => {
+  const D: Chord = { root: 'D' };
+  function draftWith(arrangement: { sectionId: string; repeat?: number }[] = []) {
+    const draft = songToDraft(undefined);
+    draft.sections = [
+      { key: 1, id: 'a', label: [SongSections.Verse], chords: [C, G], notes: 'soft', barEnds: null, repeat: 1 },
+      { key: 2, id: 'b', label: [SongSections.Chorus], chords: [Am, F], notes: 'loud', barEnds: null, repeat: 1 },
+      { key: 3, id: 'c', label: [SongSections.Outro], chords: [D], notes: '', barEnds: null, repeat: 1 },
+    ];
+    draft.arrangement = arrangement;
+    return draft;
+  }
+
+  it('puts the next section\'s chords after this one and removes it', () => {
+    const result = joinWithNextSection(draftWith(), 1)!;
+    expect(result.sections).toHaveLength(2);
+    expect(result.sections[0]).toMatchObject({
+      key: 1, id: 'a', label: [SongSections.Verse], chords: [C, G, Am, F], notes: 'soft\nloud', barEnds: null, repeat: 1,
+    });
+    expect(result.sections[1].id).toBe('c');
+  });
+
+  it('returns null for the last section', () => {
+    expect(joinWithNextSection(draftWith(), 3)).toBeNull();
+  });
+
+  it('takes the next section\'s type when this one has none', () => {
+    const draft = draftWith();
+    draft.sections[0].label = [];
+    expect(joinWithNextSection(draft, 1)!.sections[0].label).toEqual([SongSections.Chorus]);
+  });
+
+  it('keeps bar lines when either section has them', () => {
+    const draft = draftWith();
+    // | C G | and Am F with no bar lines (one chord per bar).
+    draft.sections[0].barEnds = [false, true];
+    expect(joinWithNextSection(draft, 1)!.sections[0].barEnds).toEqual([false, true, true, true]);
+  });
+
+  it('writes the chords out when the play counts differ, and keeps a shared count', () => {
+    const draft = draftWith();
+    draft.sections[0].repeat = 2;
+    expect(joinWithNextSection(draft, 1)!.sections[0]).toMatchObject({ chords: [C, G, C, G, Am, F], repeat: 1 });
+    draft.sections[1].repeat = 2;
+    expect(joinWithNextSection(draft, 1)!.sections[0]).toMatchObject({ chords: [C, G, Am, F], repeat: 2 });
+  });
+
+  it('plays the joined section wherever the arrangement played the pair', () => {
+    const result = joinWithNextSection(
+      draftWith([{ sectionId: 'a' }, { sectionId: 'b' }, { sectionId: 'a' }, { sectionId: 'b' }, { sectionId: 'c' }]),
+      1,
+    )!;
+    expect(result.arrangement).toEqual([{ sectionId: 'a', repeat: 2 }, { sectionId: 'c' }]);
+  });
+
+  it('refuses when the arrangement plays one section without the other', () => {
+    expect(joinWithNextSection(draftWith([{ sectionId: 'a', repeat: 2 }, { sectionId: 'b' }]), 1)).toBeNull();
+    expect(joinWithNextSection(draftWith([{ sectionId: 'b' }, { sectionId: 'c' }]), 1)).toBeNull();
   });
 });

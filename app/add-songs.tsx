@@ -18,6 +18,7 @@ import {
   DraftProblem,
   EditTab,
   emptySection,
+  joinWithNextSection,
   moveTilesToNewSection,
   newSectionId,
   replaceChord,
@@ -185,6 +186,14 @@ export default function EditSongScreen() {
     if (problem) setProblem(null);
     openSectionByKey(result.movedKey);
     setTypeSheetFor(result.movedKey);
+  }
+
+  function joinNext(sectionKey: number) {
+    const joined = joinWithNextSection(draft, sectionKey);
+    if (!joined) return;
+    setDraft(joined);
+    setSelection(null);
+    if (problem) setProblem(null);
   }
 
   function addSection() {
@@ -377,7 +386,7 @@ export default function EditSongScreen() {
               accessibilityLabel={`${t('paste-chords')}. ${t('paste-chords-hint')}`}
               icon={faPaste}
               variant="raised"
-              onPress={() => setPasteOpen(true)}
+              onPress={() => (hasFeature(Features.IMPORT_EXPORT) ? setPasteOpen(true) : promptUpgrade(Features.IMPORT_EXPORT))}
               style={styles.paste}
             />
           ) : null}
@@ -413,6 +422,8 @@ export default function EditSongScreen() {
               }}
               onEditType={setTypeSheetFor}
               onMoveToNewSection={moveToNewSection}
+              canJoinNext={(key) => joinWithNextSection(draft, key) !== null}
+              onJoinNext={joinNext}
               problem={problem?.tab === 'sections' ? { message: t(problem.message), sectionKey: problem.sectionKey } : undefined}
             />
           ) : null}

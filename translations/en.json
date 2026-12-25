@@ -142,7 +142,7 @@
   "upgrade-title-custom-sections": "Custom section types are part of Pro",
   "upgrade-message-custom-sections": "Upgrade to ChordGlance Pro to name your own sections, like Breakdown, Interlude or Guitar Solo 2.",
   "upgrade-title-import-export": "Import and export are part of Pro",
-  "upgrade-message-import-export": "Upgrade to ChordGlance Pro to import and export your songs.",
+  "upgrade-message-import-export": "Upgrade to ChordGlance Pro to paste in chord sheets and import and export your songs.",
   "setlists": "Setlists",
   "new-setlist": "New setlist",
   "setlist-name": "Setlist name",
@@ -241,5 +241,7 @@
   "move-count-chords_one": "Moving {{count}} chord.",
   "move-count-chords_other": "Moving {{count}} chords.",
   "move-whole": "That's the whole section. Choose fewer, or change the section type instead.",
-  "move-confirm": "Move"
+  "move-confirm": "Move",
+  "join-next": "Join with next section",
+  "join-next-blocked": "The arrangement plays this section and the next one apart, so they can't be joined."
 }

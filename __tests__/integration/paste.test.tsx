@@ -6,7 +6,8 @@ import { SongSections } from '../../models/enums';
 import { LIBRARY_STORAGE_KEY } from '../../services/songService';
 import { readStored, renderApp, resetAppData } from '../../test-utils/renderApp';
 
-jest.mock('../../config/dev', () => ({ DEV_FORCE_PRO: false }));
+// Pasting chords is a Pro feature; free.test checks the upgrade prompt.
+jest.mock('../../config/dev', () => ({ DEV_FORCE_PRO: true }));
 
 const SHEET = `Scarborough Fair - Traditional
 Key: Am
@@ -167,6 +168,32 @@ F G C`);
     fireEvent.press(screen.getByText('Cancel'));
     expect(screen.getByText('Move to new section')).toBeTruthy();
     expect(screen.getAllByTestId('open-section')).toHaveLength(1);
+  });
+
+  it('joins a section with the next one', async () => {
+    const app = renderApp('/add-songs');
+    await paste('My Song - Me\nAm C\n\nG D\n\nG C');
+    // Three chord-only blocks: Intro, Instrumental, Outro. The Intro opens first.
+    expect(await screen.findByLabelText('Section type: Intro. Change')).toBeTruthy();
+    fireEvent.press(screen.getByText('Join with next section'));
+    expect(await screen.findByLabelText('D, bar 4')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByText('Save'));
+    });
+    await waitFor(() => expect(app.getPathname()).toBe('/'));
+    const [song] = await customSongs();
+    expect(song.sections.map((section) => [section.label, section.chords.map((chord) => chord.root).join(' ')])).toEqual([
+      [[SongSections.Intro], 'A C G D'],
+      [[SongSections.Outro], 'G C'],
+    ]);
+  });
+
+  it('offers no join on the last section', async () => {
+    renderApp('/add-songs');
+    await paste('G C');
+    expect(await screen.findByLabelText('G, bar 1')).toBeTruthy();
+    expect(screen.queryByText('Join with next section')).toBeNull();
   });
 
   it('is only offered for new songs', async () => {

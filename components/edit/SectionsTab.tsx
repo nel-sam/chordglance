@@ -1,6 +1,7 @@
 import {
   faChevronDown,
   faPen,
+  faLink,
   faScissors,
   faPlus,
   faTrashCan,
@@ -53,6 +54,8 @@ export function SectionsTab({
   onToggleBarLines,
   onEditType,
   onMoveToNewSection,
+  canJoinNext,
+  onJoinNext,
   problem,
 }: {
   sections: SectionDraft[];
@@ -71,6 +74,9 @@ export function SectionsTab({
   onEditType: (key: number) => void;
   /** Move tiles `from` to `to` (inclusive) of a section into a new section. */
   onMoveToNewSection: (key: number, from: number, to: number) => void;
+  /** Whether a section can join the one after it without changing the song. */
+  canJoinNext: (key: number) => boolean;
+  onJoinNext: (key: number) => void;
   problem?: { message: string; sectionKey?: number };
 }) {
   const { t } = useTranslation();
@@ -359,6 +365,25 @@ export function SectionsTab({
                     onSelect(null);
                   }}
                 />
+                {index < sections.length - 1 ? (
+                  <>
+                    <PrimaryButton
+                      label={t('join-next')}
+                      icon={faLink}
+                      variant="raised"
+                      fill={actionStyle.backgroundColor}
+                      height={48}
+                      singleLine
+                      disabled={!canJoinNext(section.key)}
+                      onPress={() => onJoinNext(section.key)}
+                    />
+                    {canJoinNext(section.key) ? null : (
+                      <Text style={[Type.label, { color: colors.textMuted }]}>
+                        {t('join-next-blocked')}
+                      </Text>
+                    )}
+                  </>
+                ) : null}
               </>
             )}
 

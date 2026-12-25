@@ -363,3 +363,81 @@ export function moveTilesToNewSection(
     movedKey: parts.find((part) => part.chords === moved.chords)!.key,
   };
 }
+
+/**
+ * Join a section with the one after it: its chords follow on, and the next section goes away.
+ * The joined section keeps the first section's type (the second's when the first has none) and
+ * both sets of notes. When the two play a different number of times, the chords are written out
+ * that many times and the play count becomes 1, so the song sounds the same. Where the
+ * arrangement plays the first section straight before the second, it now plays the joined one.
+ * Returns null when there is no next section, or when the arrangement plays either section
+ * without the other, since joining them would change the song.
+ */
+export function joinWithNextSection(draft: SongDraft, sectionKey: number): SongDraft | null {
+  const index = draft.sections.findIndex((item) => item.key === sectionKey);
+  const first = draft.sections[index];
+  const second = draft.sections[index + 1];
+  if (!first || !second) return null;
+
+  let arrangement = draft.arrangement;
+  if (arrangement.length > 0) {
+    // One entry per play, so a repeated entry can pair with its neighbour.
+    const plays = arrangement.flatMap((entry) =>
+      Array.from({ length: Math.max(1, entry.repeat ?? 1) }, () => entry.sectionId),
+    );
+    const joined: string[] = [];
+    for (let at = 0; at < plays.length; at += 1) {
+      if (plays[at] === first.id && plays[at + 1] === second.id) {
+        joined.push(first.id);
+        at += 1;
+      } else if (plays[at] === first.id || plays[at] === second.id) {
+        return null;
+      } else {
+        joined.push(plays[at]);
+      }
+    }
+    arrangement = [];
+    for (const sectionId of joined) {
+      const last = arrangement[arrangement.length - 1];
+      if (last && last.sectionId === sectionId) {
+        last.repeat = (last.repeat ?? 1) + 1;
+      } else {
+        arrangement.push({ sectionId });
+      }
+    }
+  }
+
+  // Bar lines stay on if either section has them; a section without them has one chord per bar.
+  const withBars = first.barEnds !== null || second.barEnds !== null;
+  const ends = (section: SectionDraft) => {
+    const flags = section.barEnds ? [...section.barEnds] : section.chords.map(() => true);
+    if (flags.length > 0) flags[flags.length - 1] = true;
+    return flags;
+  };
+  const sameCount = first.repeat === second.repeat;
+  const times = (section: SectionDraft) => (sameCount ? 1 : Math.max(1, section.repeat));
+  const chords: Chord[] = [];
+  const barEnds: boolean[] = [];
+  for (const section of [first, second]) {
+    for (let time = 0; time < times(section); time += 1) {
+      chords.push(...section.chords.map((chord) => ({ ...chord })));
+      barEnds.push(...ends(section));
+    }
+  }
+
+  const typed = first.label.length > 0 || !!first.customName;
+  const result: SectionDraft = {
+    ...first,
+    label: typed ? first.label : [...second.label],
+    customName: typed ? first.customName : second.customName,
+    chords,
+    barEnds: withBars ? barEnds : null,
+    notes: [first.notes, second.notes].filter((note) => note.trim()).join('\n'),
+    repeat: sameCount ? first.repeat : 1,
+  };
+  return {
+    ...draft,
+    sections: [...draft.sections.slice(0, index), result, ...draft.sections.slice(index + 2)],
+    arrangement,
+  };
+}

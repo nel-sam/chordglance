@@ -49,6 +49,15 @@ describe('Free tier, song list', () => {
     await waitFor(() => expect(screen.queryByText('Your songbook is growing!')).toBeNull());
   });
 
+  it('asks Free users to upgrade before pasting chords', async () => {
+    renderApp('/add-songs');
+    fireEvent.press(await screen.findByLabelText(/^Paste chords\. /));
+    expect(await screen.findByText('Import and export are part of Pro')).toBeTruthy();
+    expect(screen.queryByTestId('paste-chords-sheet')).toBeNull();
+    fireEvent.press(screen.getByText('Not now'));
+    await waitFor(() => expect(screen.queryByText('Import and export are part of Pro')).toBeNull());
+  });
+
   it('creates a song through the editor and saves it', async () => {
     const app = renderApp('/add-songs');
     expect(await screen.findByText('Add a song')).toBeTruthy();

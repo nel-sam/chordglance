@@ -94,28 +94,16 @@ Milestone 1 built the Free/Pro structure. Reuse it; do not rebuild it.
   tests in __tests__/integration using expo-router/testing-library.
 
 ------------------------------------------------------------
-1. DECISIONS TO MAKE WITH THE DEVELOPER FIRST
+1. DECISIONS MADE
 ------------------------------------------------------------
 
 Ask these before writing code, explain the trade-offs, and give a
 recommendation for each:
 
 A. Purchases approach
-   - A hosted subscription service with a React Native SDK (for
-     example RevenueCat), which handles receipt validation, renewals,
-     cross-platform entitlement and a dashboard, versus
-   - a direct store library (for example expo-iap or
-     react-native-iap), which needs its own receipt validation for
-     reliable subscription status.
-   Explain cost, effort, security (client-only checks can be
-   bypassed) and how each fits Expo and EAS.
+   - Use RevenueCat. The developer has the account but has not setup anything for ChordGlance
 
-B. What Pro costs and how it is sold
-   - Monthly, annual, or both. Optional lifetime purchase.
-   - Prices, or price tiers, per store.
-   - Free trial or introductory offer, if any.
-   - Product IDs. Propose a clear, permanent naming scheme (product IDs
-     cannot be reused once created).
+B. What Pro should cost $2.99 per month and for $29.99 yearly (has a discount) 
 
 C. App identity
    - iOS bundle identifier and Android application ID is
