@@ -49,21 +49,39 @@ describe('Song list', () => {
     await resetAppData({ [FAVORITES_STORAGE_KEY]: { version: 1, songIds: [4, 2] } });
     renderApp('/');
     const order = () => screen.getAllByLabelText(/^Favorite /).map((button) => button.props.accessibilityLabel);
-    await screen.findByLabelText('Favorite Polly');
-    expect(order()).toEqual(['Favorite Creep', 'Favorite 12-Bar Blues in A', 'Favorite Polly', 'Favorite Amazing Grace']);
+    await screen.findByLabelText('Favorite House of the Rising Sun');
+    expect(order()).toEqual([
+      'Favorite Scarborough Fair',
+      'Favorite 12-Bar Blues in A',
+      'Favorite House of the Rising Sun',
+      'Favorite Amazing Grace',
+      'Favorite When the Saints Go Marching In',
+    ]);
 
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Favorite Amazing Grace'));
     });
     await waitFor(() =>
-      expect(order()).toEqual(['Favorite Creep', 'Favorite Amazing Grace', 'Favorite 12-Bar Blues in A', 'Favorite Polly']),
+      expect(order()).toEqual([
+        'Favorite Scarborough Fair',
+        'Favorite Amazing Grace',
+        'Favorite 12-Bar Blues in A',
+        'Favorite House of the Rising Sun',
+        'Favorite When the Saints Go Marching In',
+      ]),
     );
 
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Favorite Creep'));
+      fireEvent.press(screen.getByLabelText('Favorite Scarborough Fair'));
     });
     await waitFor(() =>
-      expect(order()).toEqual(['Favorite Amazing Grace', 'Favorite 12-Bar Blues in A', 'Favorite Polly', 'Favorite Creep']),
+      expect(order()).toEqual([
+        'Favorite Amazing Grace',
+        'Favorite 12-Bar Blues in A',
+        'Favorite House of the Rising Sun',
+        'Favorite Scarborough Fair',
+        'Favorite When the Saints Go Marching In',
+      ]),
     );
   });
 
@@ -72,7 +90,7 @@ describe('Song list', () => {
       [LIBRARY_STORAGE_KEY]: { version: 1, songs: [bundledSongs[0]], knownBundledIds: bundledSongs.map((song) => song.id) },
     });
     renderApp('/');
-    fireEvent.press(await screen.findByLabelText('Delete Polly'));
+    fireEvent.press(await screen.findByLabelText('Delete House of the Rising Sun'));
     const confirmDelete = (await screen.findAllByText('Delete')).slice(-1)[0];
     await act(async () => {
       fireEvent.press(confirmDelete);
@@ -82,7 +100,7 @@ describe('Song list', () => {
 
   it('opens a song and the setlists', async () => {
     const app = renderApp('/');
-    fireEvent.press(await screen.findByText('Creep'));
+    fireEvent.press(await screen.findByText('Scarborough Fair'));
     await waitFor(() => expect(app.getPathname()).toBe('/songs/2'));
 
     fireEvent.press(await screen.findByLabelText('Back'));
@@ -161,7 +179,7 @@ describe('Song screen', () => {
       },
     });
     renderApp('/songs/1?setlistId=gig&position=0');
-    expect(await screen.findByText('Polly')).toBeTruthy();
+    expect(await screen.findByText('House of the Rising Sun')).toBeTruthy();
     expect(screen.queryByText(/Gig ·/)).toBeNull();
   });
 });
@@ -209,9 +227,9 @@ describe('Setlists on Free', () => {
   it('keeps setlists made with Pro playable, without editing them', async () => {
     await resetAppData(gig);
     const app = renderApp('/setlists/gig');
-    expect(await screen.findByText('Polly')).toBeTruthy();
+    expect(await screen.findByText('House of the Rising Sun')).toBeTruthy();
     expect(screen.queryByLabelText('Move up')).toBeNull();
-    expect(screen.queryByLabelText('Remove Polly from the setlist')).toBeNull();
+    expect(screen.queryByLabelText('Remove House of the Rising Sun from the setlist')).toBeNull();
 
     fireEvent.press(screen.getByText('Play'));
     await waitFor(() => expect(app.getPathname()).toBe('/songs/1'));
@@ -223,7 +241,7 @@ describe('Setlists on Free', () => {
     renderApp('/setlists/gig');
     fireEvent.press(await screen.findByText('Add songs'));
     expect(await screen.findByText('Setlists are part of Pro')).toBeTruthy();
-    expect(screen.queryByLabelText('Add Polly')).toBeNull();
+    expect(screen.queryByLabelText('Add House of the Rising Sun')).toBeNull();
   });
 
   it('asks to upgrade before renaming, but still allows deleting', async () => {

@@ -134,8 +134,8 @@ describe('Song editor, sections', () => {
     await save();
 
     const sections = (await storedSong(1)).sections;
-    expect(sections).toHaveLength(4);
-    expect(sections[3]).toMatchObject({
+    expect(sections).toHaveLength(3);
+    expect(sections[2]).toMatchObject({
       label: [SongSections.Bridge],
       chords: [{ root: 'A' }],
       repeat: 2,
@@ -161,10 +161,10 @@ describe('Song editor, sections', () => {
   });
 
   it('opens a closed section when it is tapped', async () => {
-    await openSections('/add-songs?id=1');
-    fireEvent.press(await screen.findByLabelText(/^Outro: E\. Open to edit$/));
+    await openSections('/add-songs?id=4');
+    fireEvent.press(await screen.findByLabelText(/^Outro: E7 D7 A7\. Open to edit$/));
     expect(await screen.findByLabelText('Section type: Outro. Change')).toBeTruthy();
-    expect(screen.getByLabelText('E, bar 1')).toBeTruthy();
+    expect(screen.getByLabelText('E7, bar 1')).toBeTruthy();
   });
 
   it('removes a section and takes it out of the arrangement', async () => {
@@ -181,7 +181,7 @@ describe('Song editor, sections', () => {
 
   it('shows new section types as a Pro feature on Free', async () => {
     await openSections('/add-songs?id=1');
-    fireEvent.press(await screen.findByLabelText('Section type: Verse / Intro / Instrumental. Change'));
+    fireEvent.press(await screen.findByLabelText('Section type: Intro. Change'));
     fireEvent.press(await screen.findByLabelText('New type, part of ChordGlance Pro'));
     expect(await screen.findByText('Custom section types are part of Pro')).toBeTruthy();
     expect(screen.queryByLabelText('Section type name')).toBeNull();
@@ -234,17 +234,17 @@ describe('Song editor, leaving', () => {
       fireEvent.press(screen.getByText('Discard'));
     });
     await waitFor(() => expect(app.getPathname()).toBe('/songs/1'));
-    expect(songService.getSong(1)?.name).toBe('Polly');
+    expect(songService.getSong(1)?.name).toBe('House of the Rising Sun');
   });
 
   it('does not ask after saving', async () => {
     const app = renderApp('/songs/1');
     fireEvent.press(await screen.findByLabelText('Edit song'));
     await waitFor(() => expect(app.getPathname()).toBe('/add-songs'));
-    fireEvent.changeText(await screen.findByLabelText('Song title'), 'Polly (live)');
+    fireEvent.changeText(await screen.findByLabelText('Song title'), 'House of the Rising Sun (live)');
     await save();
     await waitFor(() => expect(app.getPathname()).toBe('/songs/1'));
     expect(screen.queryByText('Discard changes?')).toBeNull();
-    expect(await screen.findByText('Polly (live)')).toBeTruthy();
+    expect(await screen.findByText('House of the Rising Sun (live)')).toBeTruthy();
   });
 });

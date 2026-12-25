@@ -1,4 +1,4 @@
-import { faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faPaste, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +18,8 @@ import {
   DraftProblem,
   EditTab,
   emptySection,
+  moveTilesToNewSection,
+  newSectionId,
   replaceChord,
   SectionDraft,
   SongDraft,
@@ -28,6 +30,7 @@ import {
 } from '../components/edit/editModel';
 import { SectionsTab } from '../components/edit/SectionsTab';
 import { SectionTypeSheet } from '../components/edit/SectionTypeSheet';
+import { PasteChordsSheet } from '../components/edit/PasteChordsSheet';
 import { NameDialog } from '../components/NameDialog';
 import { TileSelection } from '../components/song/ChordTiles';
 import { Text } from '../components/Themed';
@@ -35,10 +38,11 @@ import { IconButton } from '../components/ui/IconButton';
 import { PrimaryButton } from '../components/ui/PrimaryButton';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { useUpgradePrompt } from '../components/UpgradePrompt';
-import { sectionTone, Spacing } from '../constants/theme';
+import { sectionTone, Spacing, Type } from '../constants/theme';
 import useTheme from '../hooks/useTheme';
-import { Chord } from '../models/chords';
+import { Chord, Song } from '../models/chords';
 import { predefinedSectionTypes, SongSections } from '../models/enums';
+import { parseChordSheet } from '../music/chordSheet';
 import { songService } from '../services';
 import { Features, isPremiumFeatureError } from '../services/premium';
 import { useLibrary } from '../state/hooks';
@@ -75,6 +79,8 @@ export default function EditSongScreen() {
   const [problem, setProblem] = useState<DraftProblem | null>(null);
   const [confirmLeave, setConfirmLeave] = useState<(() => void) | null>(null);
   const [scrollEnabled, setScrollEnabled] = useState(true);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [importNote, setImportNote] = useState<string | null>(null);
   const leaving = useRef(false);
 
   // Start again when the screen is reused for a different song.
@@ -127,6 +133,58 @@ export default function EditSongScreen() {
   function openSectionByKey(key: number) {
     setOpenKey(key);
     setSelection(null);
+  }
+
+  /** Fill the draft from a pasted chord sheet. What the player already typed in Details is kept. */
+  function importChordSheet(text: string): boolean {
+    const imported = parseChordSheet(text, newSectionId);
+    if (imported.sections.length === 0) return false;
+    const pasted = songToDraft({
+      id: 0,
+      sourceType: 'custom',
+      name: imported.name ?? '',
+      artist: imported.artist ?? '',
+      originalKey: imported.key,
+      sections: imported.sections,
+      arrangement: imported.arrangement,
+    } satisfies Song);
+    setDraft((current) => {
+      const keepKey = current.keyRoot !== null;
+      return {
+        ...current,
+        name: current.name.trim() ? current.name : pasted.name,
+        artist: current.artist.trim() ? current.artist : pasted.artist,
+        keyRoot: keepKey ? current.keyRoot : pasted.keyRoot,
+        keyAccidental: keepKey ? current.keyAccidental : pasted.keyAccidental,
+        keyMode: keepKey ? current.keyMode : pasted.keyMode,
+        sections: pasted.sections,
+        arrangement: pasted.arrangement,
+      };
+    });
+    nextSectionKey.current = pasted.sections.length + 1;
+    setPasteOpen(false);
+    setProblem(null);
+    setImportNote(
+      [
+        t('paste-chords-done', { count: imported.sections.length }),
+        imported.simplified > 0 ? t('paste-chords-simplified', { count: imported.simplified }) : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
+    setTab('sections');
+    openSectionByKey(pasted.sections[0].key);
+    return true;
+  }
+
+  /** Move a run of bars into a new section, then ask what type of section it is. */
+  function moveToNewSection(sectionKey: number, from: number, to: number) {
+    const result = moveTilesToNewSection(draft, sectionKey, from, to, () => nextSectionKey.current++);
+    if (!result) return;
+    setDraft(result.draft);
+    if (problem) setProblem(null);
+    openSectionByKey(result.movedKey);
+    setTypeSheetFor(result.movedKey);
   }
 
   function addSection() {
@@ -313,6 +371,21 @@ export default function EditSongScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
+          {tab === 'details' && !editingSong ? (
+            <PrimaryButton
+              label={t('paste-chords')}
+              accessibilityLabel={`${t('paste-chords')}. ${t('paste-chords-hint')}`}
+              icon={faPaste}
+              variant="raised"
+              onPress={() => setPasteOpen(true)}
+              style={styles.paste}
+            />
+          ) : null}
+          {tab === 'sections' && importNote ? (
+            <Text accessibilityRole="alert" style={[styles.importNote, { color: colors.accentText }]}>
+              {importNote}
+            </Text>
+          ) : null}
           {tab === 'details' ? (
             <DetailsTab
               draft={draft}
@@ -339,6 +412,7 @@ export default function EditSongScreen() {
                 setSelection(null);
               }}
               onEditType={setTypeSheetFor}
+              onMoveToNewSection={moveToNewSection}
               problem={problem?.tab === 'sections' ? { message: t(problem.message), sectionKey: problem.sectionKey } : undefined}
             />
           ) : null}
@@ -360,6 +434,13 @@ export default function EditSongScreen() {
         onAdd={applyAdd}
         onUpdate={applyUpdate}
         onClose={() => setPicker(null)}
+      />
+
+      <PasteChordsSheet
+        visible={pasteOpen}
+        replacesSections={draft.sections.some((section) => section.chords.length > 0)}
+        onImport={importChordSheet}
+        onClose={() => setPasteOpen(false)}
       />
 
       <SectionTypeSheet
@@ -410,6 +491,13 @@ export default function EditSongScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+  },
+  paste: {
+    marginBottom: 20,
+  },
+  importNote: {
+    ...Type.label,
+    marginBottom: 14,
   },
   flex: {
     flex: 1,

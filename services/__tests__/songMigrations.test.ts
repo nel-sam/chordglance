@@ -35,8 +35,8 @@ describe('migrateLibrary', () => {
     const legacy = [
       {
         id: 1,
-        name: 'Polly (edited)',
-        artist: 'Nirvana',
+        name: 'Old Song (edited)',
+        artist: 'Traditional',
         sections: [
           { label: [SongSections.Verse, SongSections.Intro], chords: [{ root: 'E', quality: 'min' }, { root: 'G' }] },
           { label: [SongSections.Chorus], notes: 'loud', chords: [{ root: 'D' }] },
@@ -46,12 +46,12 @@ describe('migrateLibrary', () => {
     ];
 
     const library = migrateLibrary(legacy, bundled);
-    const [polly, mine, two] = library.songs;
+    const [edited, mine, two] = library.songs;
 
-    expect(polly).toEqual({
+    expect(edited).toEqual({
       id: 1,
-      name: 'Polly (edited)',
-      artist: 'Nirvana',
+      name: 'Old Song (edited)',
+      artist: 'Traditional',
       sourceType: 'bundled',
       sections: [
         { id: '1-s1', label: [SongSections.Verse, SongSections.Intro], chords: [{ root: 'E', quality: 'min' }, { root: 'G' }] },

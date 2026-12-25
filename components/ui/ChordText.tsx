@@ -8,6 +8,8 @@ import { Text } from '../Themed';
 /**
  * A chord name in the narrow font, on one line, shrunk to fit its box.
  * Long chords such as F♯m7♭5 get smaller; they are never cut off or wrapped.
+ * The size comes from fitFontSize only. Do not add adjustsFontSizeToFit: on iOS it shrank
+ * whole rows of chords to an unreadable size and never let them grow back.
  */
 export function ChordText({
   children,
@@ -36,8 +38,6 @@ export function ChordText({
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       <Text
         numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.4}
         maxFontSizeMultiplier={1}
         style={[styles.text, { fontSize, lineHeight: Math.round(fontSize * 1.15), color }, style]}>
         {children}

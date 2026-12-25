@@ -284,3 +284,82 @@ export function tapTempo(taps: number[], now: number): { taps: number[]; bpm?: n
   const bpm = Math.round(60000 / average);
   return { taps: next, bpm: Math.max(1, Math.min(999, bpm)) };
 }
+
+/**
+ * Move a run of tiles (bars, or chords when the bar lines are off) out of a section into a new
+ * section of its own, with no type yet. Chords after the run go into a third section of the
+ * original type, so the song still plays in the same order. Where the arrangement plays the
+ * original section, it now plays the parts in turn (all of them again for each repeat). The play
+ * count stays with the first part. Returns null when the run is the whole section.
+ */
+export function moveTilesToNewSection(
+  draft: SongDraft,
+  sectionKey: number,
+  fromTile: number,
+  toTile: number,
+  nextKey: () => number,
+): { draft: SongDraft; movedKey: number } | null {
+  const section = draft.sections.find((item) => item.key === sectionKey);
+  if (!section) return null;
+  const tiles = draftTiles(section);
+  const from = Math.max(0, Math.min(fromTile, toTile));
+  const to = Math.min(tiles.length - 1, Math.max(fromTile, toTile));
+  if (from === 0 && to === tiles.length - 1) return null;
+
+  const piece = (tileGroup: number[][]) => {
+    const indexes = tileGroup.flat();
+    return {
+      chords: indexes.map((index) => ({ ...section.chords[index] })),
+      barEnds: section.barEnds ? indexes.map((index) => section.barEnds![index]) : null,
+    };
+  };
+  const before = piece(tiles.slice(0, from));
+  const moved = piece(tiles.slice(from, to + 1));
+  const after = piece(tiles.slice(to + 1));
+  // The last chord of a piece always ends its bar.
+  for (const part of [before, moved, after]) {
+    if (part.barEnds && part.barEnds.length > 0) part.barEnds[part.barEnds.length - 1] = true;
+  }
+
+  const movedSection: SectionDraft = {
+    key: nextKey(),
+    id: newSectionId(),
+    label: [],
+    chords: moved.chords,
+    notes: '',
+    barEnds: moved.barEnds,
+    repeat: 1,
+  };
+  const parts: SectionDraft[] = [];
+  if (before.chords.length > 0) {
+    parts.push({ ...section, chords: before.chords, barEnds: before.barEnds });
+  }
+  parts.push(parts.length === 0 ? { ...movedSection, id: section.id, repeat: section.repeat } : movedSection);
+  if (after.chords.length > 0) {
+    parts.push({
+      ...section,
+      key: nextKey(),
+      id: newSectionId(),
+      chords: after.chords,
+      barEnds: after.barEnds,
+      notes: '',
+      repeat: 1,
+    });
+  }
+
+  const index = draft.sections.indexOf(section);
+  const ids = parts.map((part) => part.id);
+  const arrangement = draft.arrangement.flatMap((entry) =>
+    entry.sectionId === section.id
+      ? Array.from({ length: entry.repeat ?? 1 }, () => ids.map((sectionId) => ({ sectionId }))).flat()
+      : [entry],
+  );
+  return {
+    draft: {
+      ...draft,
+      sections: [...draft.sections.slice(0, index), ...parts, ...draft.sections.slice(index + 1)],
+      arrangement,
+    },
+    movedKey: parts.find((part) => part.chords === moved.chords)!.key,
+  };
+}

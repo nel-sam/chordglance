@@ -23,8 +23,8 @@ beforeEach(async () => {
 describe('Free tier, song list', () => {
   it('shows the bundled songs and the Free song count', async () => {
     renderApp('/');
-    expect(await screen.findByText('Polly')).toBeTruthy();
-    expect(screen.getByText('Creep')).toBeTruthy();
+    expect(await screen.findByText('House of the Rising Sun')).toBeTruthy();
+    expect(screen.getByText('Scarborough Fair')).toBeTruthy();
     expect(screen.getByText('Amazing Grace')).toBeTruthy();
     expect(screen.getByText('0 of 5 free songs used')).toBeTruthy();
   });
@@ -77,13 +77,13 @@ describe('Free tier, song list', () => {
 
   it('marks a song as a favourite from the list, without opening it', async () => {
     const app = renderApp('/');
-    const star = await screen.findByLabelText('Favorite Polly');
+    const star = await screen.findByLabelText('Favorite House of the Rising Sun');
     expect(star.props.accessibilityState).toMatchObject({ selected: false });
     await act(async () => {
       fireEvent.press(star);
     });
     expect(app.getPathname()).toBe('/');
-    expect(screen.getByLabelText('Favorite Polly').props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByLabelText('Favorite House of the Rising Sun').props.accessibilityState).toMatchObject({ selected: true });
     expect(await readStored(FAVORITES_STORAGE_KEY)).toEqual({ version: 1, songIds: [1] });
     // The song library itself is untouched.
     const library = (await readStored(LIBRARY_STORAGE_KEY)) as { songs: Record<string, unknown>[] };
@@ -95,7 +95,7 @@ describe('Free tier, song editor', () => {
   it('says "Edit song" for an existing song', async () => {
     renderApp('/add-songs?id=1');
     expect(await screen.findByText('Edit song')).toBeTruthy();
-    expect(screen.getByLabelText('Song title').props.value).toBe('Polly');
+    expect(screen.getByLabelText('Song title').props.value).toBe('House of the Rising Sun');
   });
 
   it('takes the player to the tab with the problem when Save fails', async () => {
@@ -120,7 +120,7 @@ describe('Free tier, song editor', () => {
     const app = renderApp('/songs/1');
     fireEvent.press(await screen.findByLabelText('Edit song'));
     await waitFor(() => expect(app.getPathname()).toBe('/add-songs'));
-    fireEvent.changeText(await screen.findByLabelText('Song title'), 'Polly (live)');
+    fireEvent.changeText(await screen.findByLabelText('Song title'), 'House of the Rising Sun (live)');
     fireEvent.press(screen.getByLabelText('Close'));
     expect(await screen.findByText('Discard changes?')).toBeTruthy();
     fireEvent.press(screen.getByText('Cancel'));
@@ -132,7 +132,7 @@ describe('Free tier, song editor', () => {
       fireEvent.press(discard);
     });
     await waitFor(() => expect(app.getPathname()).toBe('/songs/1'));
-    expect(songServiceName(1)).toBe('Polly');
+    expect(songServiceName(1)).toBe('House of the Rising Sun');
   });
 
   it('splits a shared bar into its own bar and saves the same measures format', async () => {
@@ -169,16 +169,16 @@ describe('Free tier, song screen', () => {
   it('opens songs in the compact view by default', async () => {
     renderApp('/songs/1');
     expect(await screen.findByTestId('chart-compact')).toBeTruthy();
-    expect(screen.getByText('Emin')).toBeTruthy();
-    expect(screen.getAllByText('Key: Em').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Amin').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Key: Am').length).toBeGreaterThan(0);
   });
 
   it('switches view for this session and can save it as the default', async () => {
     renderApp('/songs/1');
     fireEvent.press(await screen.findByText('Nashville'));
     expect(await screen.findByTestId('chart-nashville')).toBeTruthy();
-    // Polly in E minor: Em G D C
-    expect(screen.getByText('1m')).toBeTruthy();
+    // House of the Rising Sun in A minor: Am C D F … E
+    expect(screen.getAllByText('1m').length).toBeGreaterThan(0);
     expect(screen.getAllByText('♭3').length).toBeGreaterThan(0);
 
     // Not saved until the user asks.
@@ -191,10 +191,10 @@ describe('Free tier, song screen', () => {
   });
 
   it('draws bars only where the song has them', async () => {
-    renderApp('/songs/1');
+    renderApp('/songs/2');
     fireEvent.press(await screen.findByText('Jazz chart'));
     expect(await screen.findByTestId('chart-jazz')).toBeTruthy();
-    expect(screen.getAllByText('Bars not specified')).toHaveLength(3);
+    expect(screen.getAllByText('Bars not specified')).toHaveLength(1);
     expect(screen.queryAllByTestId('bar')).toHaveLength(0);
   });
 
@@ -231,11 +231,11 @@ describe('Free tier, settings', () => {
   });
 
   it('erases all data only after the warning is confirmed, restoring the bundled songs', async () => {
-    const renamedPolly = { ...bundledSongs[0], name: 'My Polly' };
+    const renamedSong = { ...bundledSongs[0], name: 'My House of the Rising Sun' };
     await resetAppData({
       [LIBRARY_STORAGE_KEY]: {
         version: 1,
-        songs: [renamedPolly, ...bundledSongs.slice(1), ...customSongs(2)],
+        songs: [renamedSong, ...bundledSongs.slice(1), ...customSongs(2)],
         knownBundledIds: bundledSongs.map((song) => song.id),
       },
       [SETTINGS_STORAGE_KEY]: { ...DEFAULT_SETTINGS, defaultVisualization: 'table' },
@@ -253,7 +253,7 @@ describe('Free tier, settings', () => {
     expect(screen.getByText('This can\'t be undone.')).toBeTruthy();
     fireEvent.press(screen.getByText('Cancel'));
     await waitFor(() => expect(screen.queryByText('Erase everything?')).toBeNull());
-    expect(songServiceName(1)).toBe('My Polly');
+    expect(songServiceName(1)).toBe('My House of the Rising Sun');
 
     fireEvent.press(screen.getByText('Erase all data…'));
     const confirm = await screen.findByText('I\'m sure, erase everything');
@@ -280,45 +280,47 @@ describe('Free tier, settings', () => {
 describe('Free tier, transposition (always available)', () => {
   it('transposes by semitones, shows the original key and steps back', async () => {
     renderApp('/songs/1');
-    expect(await screen.findByText('Emin')).toBeTruthy();
+    expect((await screen.findAllByText('Amin')).length).toBeGreaterThan(0);
 
     fireEvent.press(screen.getByLabelText('Transpose up a semitone'));
     fireEvent.press(screen.getByLabelText('Transpose up a semitone'));
-    expect(await screen.findByText('F♯min')).toBeTruthy();
-    expect(screen.getByText('Key: F♯m')).toBeTruthy();
-    expect(screen.getByText(/Original: Em/)).toBeTruthy();
+    expect((await screen.findAllByText('Bmin')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Key: Bm')).toBeTruthy();
+    expect(screen.getByText(/Original: Am/)).toBeTruthy();
 
     expect(screen.queryByText('Reset')).toBeNull();
 
     fireEvent.press(screen.getByLabelText('Transpose down a semitone'));
     fireEvent.press(screen.getByLabelText('Transpose down a semitone'));
-    expect(await screen.findByText('Emin')).toBeTruthy();
-    expect(screen.queryByText('F♯min')).toBeNull();
+    expect((await screen.findAllByText('Amin')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Bmin')).toBeNull();
   });
 
   it('jumps straight to a chosen key', async () => {
     renderApp('/songs/2');
     fireEvent.press(await screen.findByLabelText('Choose key'));
-    fireEvent.press(await screen.findByText('B♭'));
-    // Creep in G: G B C Cm, moved to B♭: B♭ D E♭ E♭m
-    expect(await screen.findByText('E♭min')).toBeTruthy();
-    expect(screen.getAllByText('B♭').length).toBeGreaterThan(0);
+    fireEvent.press(await screen.findByText('Bm'));
+    // Scarborough Fair in A minor: Am G C D F, moved to B minor: Bm A D E G
+    expect((await screen.findAllByText('Bmin')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('E').length).toBeGreaterThan(0);
+    expect(screen.queryByText('F')).toBeNull();
   });
 
   it('keeps Nashville numbers the same after transposing', async () => {
-    renderApp('/songs/2');
+    // When the Saints in G: G G7 C D
+    renderApp('/songs/5');
     fireEvent.press(await screen.findByText('Nashville'));
-    expect(await screen.findByText('4m')).toBeTruthy();
+    expect((await screen.findAllByText('4')).length).toBeGreaterThan(0);
     fireEvent.press(screen.getByLabelText('Transpose down a semitone'));
-    expect(await screen.findByText('4m')).toBeTruthy();
+    expect((await screen.findAllByText('4')).length).toBeGreaterThan(0);
     expect(screen.getByText('Original key G · 1 = G')).toBeTruthy();
   });
 
   it('never changes the saved song', async () => {
     renderApp('/songs/1');
     fireEvent.press(await screen.findByLabelText('Transpose up a semitone'));
-    await screen.findByText('Fmin');
+    expect((await screen.findAllByText('B♭min')).length).toBeGreaterThan(0);
     const library = (await readStored(LIBRARY_STORAGE_KEY)) as { songs: { id: number; sections: { chords: { root: string }[] }[] }[] };
-    expect(library.songs.find((song) => song.id === 1)!.sections[0].chords[0].root).toBe('E');
+    expect(library.songs.find((song) => song.id === 1)!.sections[0].chords[0].root).toBe('A');
   });
 });

@@ -9,6 +9,7 @@ import {
   deleteChord,
   draftTiles,
   draftToInput,
+  moveTilesToNewSection,
   replaceChord,
   SectionDraft,
   songToDraft,
@@ -153,5 +154,60 @@ describe('tapTempo', () => {
   it('starts again after a two-second pause', () => {
     const state = tapTempo([0, 500], 3000);
     expect(state).toEqual({ taps: [3000] });
+  });
+});
+
+describe('moveTilesToNewSection', () => {
+  const D: Chord = { root: 'D' };
+  function draftWith(barEnds: boolean[] | null, arrangement = [{ sectionId: 's', repeat: 2 }, { sectionId: 'other' }]) {
+    const draft = songToDraft(undefined);
+    draft.sections = [
+      { ...section([C, G, Am, F, D], barEnds), notes: 'loud', repeat: 3 },
+      { key: 2, id: 'other', label: [SongSections.Chorus], chords: [G], notes: '', barEnds: null, repeat: 1 },
+    ];
+    draft.arrangement = arrangement;
+    return draft;
+  }
+  let key = 10;
+  const nextKey = () => key++;
+
+  it('moves a run from the middle into its own section, keeping what follows in order', () => {
+    const result = moveTilesToNewSection(draftWith(null), 1, 1, 2, nextKey)!;
+    const [first, moved, rest, other] = result.draft.sections;
+    expect(first).toMatchObject({ id: 's', label: [SongSections.Verse], chords: [C], notes: 'loud', repeat: 3 });
+    expect(moved).toMatchObject({ label: [], chords: [G, Am], notes: '', repeat: 1 });
+    expect(rest).toMatchObject({ label: [SongSections.Verse], chords: [F, D], notes: '', repeat: 1 });
+    expect(other.id).toBe('other');
+    expect(result.movedKey).toBe(moved.key);
+    // Each play of the old section now plays the three parts in turn.
+    expect(result.draft.arrangement.map((entry) => entry.sectionId)).toEqual([
+      's', moved.id, rest.id, 's', moved.id, rest.id, 'other',
+    ]);
+  });
+
+  it('works by bar when the bar lines are on, accepting the ends in either order', () => {
+    // | C G | Am | F D |
+    const result = moveTilesToNewSection(draftWith([false, true, true, false, true]), 1, 2, 1, nextKey)!;
+    const [first, moved, rest] = result.draft.sections;
+    expect(first).toMatchObject({ chords: [C, G], barEnds: [false, true] });
+    expect(moved).toMatchObject({ chords: [Am, F, D], barEnds: [true, false, true] });
+    expect(rest).toMatchObject({ label: [SongSections.Chorus] });
+  });
+
+  it('moves the start of a section, the moved part taking its place in the arrangement', () => {
+    const result = moveTilesToNewSection(draftWith(null, []), 1, 0, 1, nextKey)!;
+    const [moved, rest] = result.draft.sections;
+    expect(moved).toMatchObject({ id: 's', label: [], chords: [C, G], repeat: 3 });
+    expect(rest).toMatchObject({ label: [SongSections.Verse], chords: [Am, F, D] });
+    expect(result.draft.arrangement).toEqual([]);
+  });
+
+  it('moves the end of a section without leaving an empty part', () => {
+    const result = moveTilesToNewSection(draftWith(null), 1, 3, 4, nextKey)!;
+    expect(result.draft.sections.map((item) => item.chords.length)).toEqual([3, 2, 1]);
+  });
+
+  it('does nothing for the whole section', () => {
+    expect(moveTilesToNewSection(draftWith(null), 1, 0, 4, nextKey)).toBeNull();
   });
 });

@@ -23,6 +23,7 @@ export function ChordTiles({
   fontSize,
   outerRadius = 18,
   selected,
+  range,
   onPressChord,
   chordLabel,
   trailing,
@@ -36,6 +37,8 @@ export function ChordTiles({
   fontSize: number;
   outerRadius?: number;
   selected?: TileSelection | null;
+  /** A run of whole tiles shown as selected, such as bars about to move to another section. */
+  range?: { from: number; to: number } | null;
   onPressChord?: (selection: TileSelection) => void;
   /** Accessibility label for a chord, e.g. "G, bar 2". */
   chordLabel?: (selection: TileSelection, name: string) => string;
@@ -64,7 +67,8 @@ export function ChordTiles({
           );
         }
         const shared = slot.length > 1;
-        const isSelectedTile = selected?.tile === index;
+        const inRange = !!range && index >= Math.min(range.from, range.to) && index <= Math.max(range.from, range.to);
+        const isSelectedTile = selected?.tile === index || inRange;
         return (
           <View
             key={index}
@@ -90,7 +94,7 @@ export function ChordTiles({
                   </View>
                 );
               }
-              const isSelected = isSelectedTile && (selected?.chord === chordIndex || !shared);
+              const isSelected = inRange || (isSelectedTile && (selected?.chord === chordIndex || !shared));
               return (
                 <Pressable
                   key={chordIndex}

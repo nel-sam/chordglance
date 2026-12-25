@@ -142,13 +142,21 @@ export function compactLayout(sections: CompactSectionInput[], availableHeight: 
   return { tileHeight, fontSize, columns, scrolls: raw < COMPACT.minTile };
 }
 
-/** Narrow bold glyphs average about this fraction of the font size in width. */
-const NARROW_CHAR_WIDTH = 0.56;
+/**
+ * Width of each glyph in the narrow bold chord font, as a fraction of the font size. Slightly
+ * generous on purpose: chord names are sized from this alone, so it must not underestimate.
+ */
+const WIDE_GLYPHS = new Set(['m', 'M', '♯', '♭', '°', 'ø', 'Δ', 'W']);
+const THIN_GLYPHS = new Set(['/', '1', 'i', 'j', 'l', 'I', '(', ')', ' ', '.', ',', '+', '-']);
+
+/** Estimated width of `text` at a font size of 1. */
+export function chordTextWidth(text: string): number {
+  return [...text].reduce((sum, glyph) => sum + (WIDE_GLYPHS.has(glyph) ? 0.8 : THIN_GLYPHS.has(glyph) ? 0.35 : 0.58), 0);
+}
 
 /** The largest font size up to `maxSize` at which `text` fits in `width` on one line. */
 export function fitFontSize(text: string, maxSize: number, width: number, minSize = 9): number {
-  const length = Math.max(1, [...text].length);
   if (width <= 0) return maxSize;
-  const fit = width / (length * NARROW_CHAR_WIDTH);
+  const fit = width / Math.max(0.58, chordTextWidth(text));
   return Math.max(minSize, Math.min(maxSize, Math.floor(fit)));
 }

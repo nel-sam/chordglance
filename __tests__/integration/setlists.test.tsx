@@ -35,7 +35,7 @@ describe('Setlists screen, Pro', () => {
     expect(await screen.findByText('2 songs')).toBeTruthy();
     fireEvent.press(screen.getByText('Gig'));
     await waitFor(() => expect(app.getPathname()).toBe('/setlists/gig'));
-    expect(await screen.findByText('Polly')).toBeTruthy();
+    expect(await screen.findByText('House of the Rising Sun')).toBeTruthy();
   });
 
   it('renames a setlist, starting from its current name', async () => {
@@ -82,7 +82,7 @@ describe('Setlist screen, Pro', () => {
   it('moves a song down and removes one, saving each change', async () => {
     await resetAppData(gig([1, 2, 3]));
     renderApp('/setlists/gig');
-    expect(await screen.findByText('Polly')).toBeTruthy();
+    expect(await screen.findByText('House of the Rising Sun')).toBeTruthy();
     // The first song cannot move up, nor the last one down.
     expect(screen.getAllByLabelText('Move up')[0].props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getAllByLabelText('Move down')[2].props.accessibilityState).toMatchObject({ disabled: true });
@@ -105,10 +105,10 @@ describe('Setlist screen, Pro', () => {
       [LIBRARY_STORAGE_KEY]: { version: 1, songs: bundledSongs, knownBundledIds: bundledSongs.map((song) => song.id) },
     });
     const app = renderApp('/setlists/gig');
-    expect(await screen.findByText('Polly')).toBeTruthy();
+    expect(await screen.findByText('House of the Rising Sun')).toBeTruthy();
     expect(screen.getAllByLabelText(/^Remove .* from the setlist$/)).toHaveLength(2);
 
-    fireEvent.press(screen.getByText('Creep'));
+    fireEvent.press(screen.getByText('Scarborough Fair'));
     await waitFor(() => expect(app.getPathname()).toBe('/songs/2'));
     expect(await screen.findByText('Gig · 2/2')).toBeTruthy();
   });
@@ -117,9 +117,9 @@ describe('Setlist screen, Pro', () => {
     await resetAppData(gig([1]));
     renderApp('/setlists/gig');
     fireEvent.press(await screen.findByText('Add songs'));
-    const addPolly = await screen.findByLabelText('Add Polly');
+    const addSong = await screen.findByLabelText('Add House of the Rising Sun');
     await act(async () => {
-      fireEvent.press(addPolly);
+      fireEvent.press(addSong);
     });
     expect((await storedSetlists())[0].songIds).toEqual([1]);
   });

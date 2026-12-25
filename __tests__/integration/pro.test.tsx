@@ -44,16 +44,16 @@ describe('Pro tier, setlists', () => {
     await waitFor(() => expect(app.getPathname()).toMatch(/^\/setlists\/setlist-/));
 
     fireEvent.press(await screen.findByText('Add songs'));
-    const addPolly = await screen.findByLabelText('Add Polly');
+    const addSong = await screen.findByLabelText('Add House of the Rising Sun');
     await act(async () => {
-      fireEvent.press(addPolly);
+      fireEvent.press(addSong);
     });
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Add Creep'));
+      fireEvent.press(screen.getByLabelText('Add Scarborough Fair'));
     });
     fireEvent.press(screen.getByText('Done'));
 
-    // Move Creep above Polly.
+    // Move Scarborough Fair above House of the Rising Sun.
     await act(async () => {
       fireEvent.press(screen.getAllByLabelText('Move up')[1]);
     });
@@ -62,11 +62,11 @@ describe('Pro tier, setlists', () => {
 
     fireEvent.press(screen.getByText('Play'));
     expect(await screen.findByText('Friday · 1/2')).toBeTruthy();
-    expect(screen.getAllByText('Radiohead').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Traditional').length).toBeGreaterThan(0);
 
     fireEvent.press(screen.getByText('Next'));
     expect(await screen.findByText('Friday · 2/2')).toBeTruthy();
-    expect(screen.getAllByText('Nirvana').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Traditional').length).toBeGreaterThan(0);
     expect(screen.queryByText('Next')).toBeNull();
   });
 

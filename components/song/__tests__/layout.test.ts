@@ -3,7 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import { sectionAbbreviation, sectionTone, sliceCorners } from '../../../constants/theme';
 import { SongSections } from '../../../models/enums';
 import { bundledSongs } from '../../../state/data';
-import { compactLayout, fitFontSize, sectionTiles, segmentWidths, structureSegments } from '../layout';
+import { chordTextWidth, compactLayout, fitFontSize, sectionTiles, segmentWidths, structureSegments } from '../layout';
 
 const chord = { root: 'C' as const };
 
@@ -27,11 +27,9 @@ describe('structureSegments', () => {
   });
 
   it('uses the sections in order without an arrangement, counting chords when bars are off', () => {
-    const polly = bundledSongs.find((song) => song.id === 1)!;
-    expect(structureSegments(polly).map((segment) => [segment.section.id, segment.weight])).toEqual([
-      ['polly-verse', 4],
-      ['polly-chorus', 4],
-      ['polly-outro', 1],
+    const scarborough = bundledSongs.find((song) => song.id === 2)!;
+    expect(structureSegments(scarborough).map((segment) => [segment.section.id, segment.weight])).toEqual([
+      ['scarborough-verse', 14],
     ]);
   });
 
@@ -94,6 +92,25 @@ describe('fitFontSize', () => {
   it('shrinks long chord names instead of cutting them', () => {
     expect(fitFontSize('C', 38, 80)).toBe(38);
     expect(fitFontSize('F♯m7♭5', 38, 70)).toBeLessThan(38);
+  });
+
+  it('keeps the estimated width inside the box', () => {
+    for (const chord of ['C', 'A7', 'F♯m7♭5', 'Dmaj13/F♯', 'B♭m11']) {
+      for (const width of [40, 70, 120]) {
+        const size = fitFontSize(chord, 40, width, 1);
+        expect(chordTextWidth(chord) * size).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+
+  it('counts wide glyphs as wider than plain letters and digits', () => {
+    expect(chordTextWidth('Cm')).toBeGreaterThan(chordTextWidth('C7'));
+    expect(chordTextWidth('C/G')).toBeLessThan(chordTextWidth('CmG'));
+  });
+
+  it('never goes below the minimum size or uses the full size when unmeasured', () => {
+    expect(fitFontSize('Dmaj13/F♯', 38, 10)).toBe(9);
+    expect(fitFontSize('Dmaj13/F♯', 38, 0)).toBe(38);
   });
 });
 

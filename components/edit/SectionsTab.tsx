@@ -1,10 +1,12 @@
 import {
   faChevronDown,
   faPen,
+  faScissors,
   faPlus,
   faTrashCan,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
@@ -32,7 +34,8 @@ const PREVIEW_COUNT = 4;
 
 /**
  * One section open at a time. Tap a tile to select it, then Change, Split bar or Delete;
- * the dashed tile adds a chord.
+ * the dashed tile adds a chord. "Move to new section" starts at the selected tile: tap the last
+ * tile of the run, then Move, and those bars become a section of their own.
  */
 export function SectionsTab({
   sections,
@@ -49,6 +52,7 @@ export function SectionsTab({
   onDeleteChord,
   onToggleBarLines,
   onEditType,
+  onMoveToNewSection,
   problem,
 }: {
   sections: SectionDraft[];
@@ -65,10 +69,14 @@ export function SectionsTab({
   onDeleteChord: () => void;
   onToggleBarLines: (key: number) => void;
   onEditType: (key: number) => void;
+  /** Move tiles `from` to `to` (inclusive) of a section into a new section. */
+  onMoveToNewSection: (key: number, from: number, to: number) => void;
   problem?: { message: string; sectionKey?: number };
 }) {
   const { t } = useTranslation();
   const { colors, tones } = useTheme();
+  // The run being chosen to move. It belongs to one section and ends when another opens.
+  const [moving, setMoving] = useState<{ sectionKey: number; from: number; to: number } | null>(null);
 
   return (
     <View style={styles.tab}>
@@ -161,6 +169,10 @@ export function SectionsTab({
         }
 
         const selectedTile = selection ? tiles[selection.tile] : undefined;
+        const moveRange = moving?.sectionKey === section.key ? moving : null;
+        const moveCount = moveRange ? Math.abs(moveRange.to - moveRange.from) + 1 : 0;
+        const movesWhole = moveCount === tiles.length;
+        const unit = section.barEnds ? 'bars' : 'chords';
         const canSplit =
           !!section.barEnds && !!selectedTile && selectedTile.length > 1;
         const sectionProblem =
@@ -237,15 +249,18 @@ export function SectionsTab({
               tileHeight={64}
               fontSize={34}
               outerRadius={16}
-              selected={selection}
+              selected={moveRange ? null : selection}
+              range={moveRange}
               onPressChord={(next) =>
-                onSelect(
-                  selection &&
-                    selection.tile === next.tile &&
-                    selection.chord === next.chord
-                    ? null
-                    : next,
-                )
+                moveRange
+                  ? setMoving({ ...moveRange, to: next.tile })
+                  : onSelect(
+                    selection &&
+                      selection.tile === next.tile &&
+                      selection.chord === next.chord
+                      ? null
+                      : next,
+                  )
               }
               chordLabel={(target, chord) =>
                 t('chord-in-bar', { chord, bar: target.tile + 1 })
@@ -266,40 +281,86 @@ export function SectionsTab({
               }
             />
 
-            <View style={styles.actions}>
-              <PrimaryButton
-                label={t('change')}
-                icon={faPen}
-                variant="raised"
-                fill={actionStyle.backgroundColor}
-                height={48}
-                singleLine
-                disabled={!selection}
-                onPress={onChangeChord}
-                style={[styles.action, sliceCorners(0, 3, 3, 16)]}
-              />
-              <PrimaryButton
-                label={t('split-bar')}
-                variant="raised"
-                fill={actionStyle.backgroundColor}
-                height={48}
-                singleLine
-                disabled={!canSplit}
-                onPress={onSplitBar}
-                style={[styles.action, sliceCorners(1, 3, 3, 16)]}
-              />
-              <PrimaryButton
-                label={t('delete')}
-                icon={faTrashCan}
-                variant="raised"
-                fill={actionStyle.backgroundColor}
-                height={48}
-                singleLine
-                disabled={!selection}
-                onPress={onDeleteChord}
-                style={[styles.action, sliceCorners(2, 3, 3, 16)]}
-              />
-            </View>
+            {moveRange ? (
+              <View style={styles.moving}>
+                <Text accessibilityRole="alert" style={[Type.label, { color: colors.accentText }]}>
+                  {movesWhole ? t('move-whole') : `${t(`move-hint-${unit}`)} ${t(`move-count-${unit}`, { count: moveCount })}`}
+                </Text>
+                <View style={styles.actions}>
+                  <PrimaryButton
+                    label={t('cancel')}
+                    variant="raised"
+                    fill={actionStyle.backgroundColor}
+                    height={48}
+                    singleLine
+                    onPress={() => setMoving(null)}
+                    style={[styles.action, sliceCorners(0, 2, 2, 16)]}
+                  />
+                  <PrimaryButton
+                    label={t('move-confirm')}
+                    height={48}
+                    singleLine
+                    disabled={movesWhole}
+                    onPress={() => {
+                      setMoving(null);
+                      onMoveToNewSection(section.key, moveRange.from, moveRange.to);
+                    }}
+                    style={[styles.action, sliceCorners(1, 2, 2, 16)]}
+                  />
+                </View>
+              </View>
+            ) : (
+              <>
+                <View style={styles.actions}>
+                  <PrimaryButton
+                    label={t('change')}
+                    icon={faPen}
+                    variant="raised"
+                    fill={actionStyle.backgroundColor}
+                    height={48}
+                    singleLine
+                    disabled={!selection}
+                    onPress={onChangeChord}
+                    style={[styles.action, sliceCorners(0, 3, 3, 16)]}
+                  />
+                  <PrimaryButton
+                    label={t('split-bar')}
+                    variant="raised"
+                    fill={actionStyle.backgroundColor}
+                    height={48}
+                    singleLine
+                    disabled={!canSplit}
+                    onPress={onSplitBar}
+                    style={[styles.action, sliceCorners(1, 3, 3, 16)]}
+                  />
+                  <PrimaryButton
+                    label={t('delete')}
+                    icon={faTrashCan}
+                    variant="raised"
+                    fill={actionStyle.backgroundColor}
+                    height={48}
+                    singleLine
+                    disabled={!selection}
+                    onPress={onDeleteChord}
+                    style={[styles.action, sliceCorners(2, 3, 3, 16)]}
+                  />
+                </View>
+                <PrimaryButton
+                  label={t('move-to-section')}
+                  icon={faScissors}
+                  variant="raised"
+                  fill={actionStyle.backgroundColor}
+                  height={48}
+                  singleLine
+                  disabled={!selection || tiles.length < 2}
+                  onPress={() => {
+                    if (!selection) return;
+                    setMoving({ sectionKey: section.key, from: selection.tile, to: selection.tile });
+                    onSelect(null);
+                  }}
+                />
+              </>
+            )}
 
             <View style={styles.switchRow}>
               <Text
@@ -415,6 +476,9 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderStyle: 'dashed',
     borderRadius: Radius.control,
+  },
+  moving: {
+    gap: 10,
   },
   actions: {
     flexDirection: 'row',
