@@ -7,6 +7,7 @@ import Swipeable from 'react-native-gesture-handler/Swipeable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
+import { AdBanner } from '../components/AdBanner';
 import { StructureMap } from '../components/song/StructureMap';
 import { Text } from '../components/Themed';
 import { IconButton } from '../components/ui/IconButton';
@@ -16,9 +17,10 @@ import { Fonts, Radius, Spacing, Type } from '../constants/theme';
 import useTheme from '../hooks/useTheme';
 import { Song } from '../models/chords';
 import { formatKey } from '../music/theory';
-import { favoritesService, songService } from '../services';
+import { adsService, favoritesService, songService } from '../services';
 import { Features, FREE_CUSTOM_SONG_LIMIT } from '../services/premium';
 import { useFavorites, useLibrary } from '../state/hooks';
+import { openPaywall } from '../state/paywall';
 import { usePremium } from '../state/PremiumProvider';
 
 export default function MySongsScreen() {
@@ -90,7 +92,11 @@ export default function MySongsScreen() {
             <SongCard
               song={item}
               favorite={favoriteIds.includes(item.id)}
-              onOpen={() => router.push({ pathname: '/songs/[id]', params: { id: String(item.id) } })}
+              onOpen={() => {
+                router.push({ pathname: '/songs/[id]', params: { id: String(item.id) } });
+                // Every few songs, a full-screen ad covers the song as it opens (Free only).
+                void adsService.songOpened();
+              }}
               onToggleFavorite={() => void favoritesService.toggle(item.id)}
             />
           </Swipeable>
@@ -98,8 +104,13 @@ export default function MySongsScreen() {
       />
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <AdBanner />
         {unlimitedSongs ? null : (
-          <View style={styles.limit}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${t('custom-song-count', { count: customSongCount, limit: FREE_CUSTOM_SONG_LIMIT })}. ${t('upgrade-to-pro')}`}
+            onPress={() => void openPaywall()}
+            style={styles.limit}>
             <Text style={[Type.meta, styles.limitText, { color: colors.textMuted }]}>
               {t('custom-song-count', { count: customSongCount, limit: FREE_CUSTOM_SONG_LIMIT })}
             </Text>
@@ -120,7 +131,7 @@ export default function MySongsScreen() {
                 />
               ))}
             </View>
-          </View>
+          </Pressable>
         )}
         <PrimaryButton label={t('add-song-title')} icon={faPlus} onPress={addSong} />
       </View>

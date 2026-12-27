@@ -20,6 +20,8 @@ export const FREE_CUSTOM_SONG_LIMIT = 5;
 export interface EntitlementSource {
   getEntitlements(): ReadonlySet<FeatureId>;
   subscribe(listener: () => void): () => void;
+  /** False until the entitlements are known (a store may still be answering). Assumed true when missing. */
+  isReady?(): boolean;
 }
 
 /** Grants everything when the development flag is on, and only in development builds. */
@@ -43,7 +45,7 @@ export class PremiumFeatureError extends Error {
   readonly featureId: FeatureId;
 
   constructor(featureId: FeatureId) {
-    super(`"${featureId}" requires ChordGlance Pro.`);
+    super(`"${featureId}" requires Chord Glance Pro.`);
     this.name = 'PremiumFeatureError';
     this.featureId = featureId;
   }
@@ -79,6 +81,11 @@ export class PremiumService {
 
   getEntitlements(): ReadonlySet<FeatureId> {
     return this.source.getEntitlements();
+  }
+
+  /** True once the Pro status is known. Wait for it before showing ads. */
+  isReady(): boolean {
+    return this.source.isReady?.() ?? true;
   }
 
   subscribe(listener: () => void): () => void {

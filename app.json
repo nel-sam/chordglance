@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "chordglance",
+    "name": "Chord Glance",
     "slug": "chordglance",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "myapp",
@@ -12,13 +12,25 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash.png",
+          "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
           "backgroundColor": "#ffffff",
           "dark": {
-            "image": "./assets/images/splash.png",
+            "image": "./assets/images/splash-icon.png",
             "backgroundColor": "#000000"
-          }
+          },
+          "imageWidth": 160
+        }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-8911581163547766~8261425825",
+          "iosAppId": "ca-app-pub-8911581163547766~1887589163",
+          "delayAppMeasurementInit": true,
+          "skAdNetworkItems": [
+            "cstr6suwn9.skadnetwork"
+          ]
         }
       ]
     ],
@@ -29,9 +41,14 @@
       "**/*"
     ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.nrsdev.chordglance",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
+      "package": "com.nrsdev.chordglance",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#000000"
@@ -39,6 +56,13 @@
     },
     "web": {
       "favicon": "./assets/images/favicon.png"
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "80b23bcc-898b-47d2-a97d-206bb8dc7795"
+      }
+    },
+    "owner": "nel-sam"
   }
 }

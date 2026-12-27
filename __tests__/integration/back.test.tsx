@@ -25,7 +25,6 @@ describe('Back button', () => {
     ['/setlists', 'Back', '/'],
     ['/setlists/s1', 'Back', '/setlists'],
     ['/setlists/missing', 'Back', '/setlists'],
-    ['/upgrade', 'Close', '/'],
     ['/no-such-page', 'Back', '/'],
   ])('%s opened directly has a %s button that leads to %s', async (url, label, target) => {
     const app = renderApp(url);

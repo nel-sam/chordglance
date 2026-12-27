@@ -19,6 +19,8 @@ export function usePremium() {
   return useMemo(
     () => ({
       isPro: service.isPro(),
+      /** False until the Pro status is known. Never show an ad before this is true. */
+      ready: service.isReady(),
       hasFeature: (featureId: FeatureId) => entitlements.has(featureId),
       requireFeature: (featureId: FeatureId) => service.requireFeature(featureId),
     }),

@@ -182,7 +182,7 @@ describe('Song editor, sections', () => {
   it('shows new section types as a Pro feature on Free', async () => {
     await openSections('/add-songs?id=1');
     fireEvent.press(await screen.findByLabelText('Section type: Intro. Change'));
-    fireEvent.press(await screen.findByLabelText('New type, part of ChordGlance Pro'));
+    fireEvent.press(await screen.findByLabelText('New type, part of Chord Glance Pro'));
     expect(await screen.findByText('Custom section types are part of Pro')).toBeTruthy();
     expect(screen.queryByLabelText('Section type name')).toBeNull();
   });

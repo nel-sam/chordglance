@@ -1,9 +1,3 @@
-# Prompt: add AdMob ads and Pro to an app without accounts
-
-Copy everything below the line into a new AI session, and fill in the brackets first.
-
----
-
 I want to add AdMob ads and a paid "Pro" option to my Expo / React Native app **chordglance** (iOS bundle id `com.nrsdev.chordglance`, Android package `com.nrsdev.chordglance`), at `/Users/nelson/Source/nel-sam/chordglance`. Pro removes the ads and unlocks features listed in Features object in premium.ts file.
 
 The app has no ads today. Adding them is part of this work.

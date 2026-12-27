@@ -1,9 +1,10 @@
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
 
 import { visualizationLabelKeys } from '../components/charts/ChartView';
 import { Text, View } from '../components/Themed';
@@ -11,13 +12,15 @@ import { BottomSheet } from '../components/ui/BottomSheet';
 import { PrimaryButton } from '../components/ui/PrimaryButton';
 import Colors from '../constants/Colors';
 import useColorScheme from '../hooks/useColorScheme';
-import { eraseAllData, settingsService } from '../services';
+import { adsService, eraseAllData, revenueCat, settingsService } from '../services';
 import {
   NASHVILLE_KEY_MODES,
   THEMES,
   VISUALIZATIONS,
 } from '../services/settingsService';
 import { useSettings } from '../state/hooks';
+import { useAds } from '../state/ads';
+import { openPaywall } from '../state/paywall';
 import { usePremium } from '../state/PremiumProvider';
 
 export default function SettingsScreen() {
@@ -25,8 +28,42 @@ export default function SettingsScreen() {
   const colors = Colors[useColorScheme()];
   const settings = useSettings();
   const { isPro } = usePremium();
+  const { privacyOptionsRequired } = useAds();
   const [confirmingErase, setConfirmingErase] = useState(false);
   const [erasing, setErasing] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
+  const [supportId, setSupportId] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void revenueCat?.supportId().then((id) => {
+      if (active) setSupportId(id);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const restore = async () => {
+    if (!revenueCat) return;
+    setRestoring(true);
+    setRestoreMessage(null);
+    try {
+      setRestoreMessage(t((await revenueCat.restore()) ? 'restore-done' : 'restore-none'));
+    } catch {
+      setRestoreMessage(t('restore-failed'));
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const copySupportId = async () => {
+    if (!supportId) return;
+    await Clipboard.setStringAsync(supportId);
+    setCopied(true);
+  };
 
   const erase = async () => {
     setErasing(true);
@@ -72,14 +109,58 @@ export default function SettingsScreen() {
         <Text style={[styles.description, { color: colors.textMuted }]}>
           {isPro ? t('plan-pro') : t('plan-free')}
         </Text>
-        {isPro ? null : (
+        <View style={styles.planButtons}>
+          {isPro ? null : (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void openPaywall()}
+              style={[styles.upgrade, { backgroundColor: colors.accent }]}>
+              <Text style={[styles.upgradeText, { color: colors.onAccent }]}>{t('upgrade-to-pro')}</Text>
+            </Pressable>
+          )}
+          {revenueCat ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={restoring}
+              onPress={() => void restore()}
+              style={[styles.eraseButton, { borderColor: colors.border }]}>
+              <Text style={[styles.upgradeText, { color: colors.text }]}>{t('restore-purchases')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {restoreMessage ? (
+          <Text accessibilityRole="alert" style={[styles.description, { color: colors.accentText }]}>
+            {restoreMessage}
+          </Text>
+        ) : null}
+        <Text style={[styles.description, { color: colors.textMuted }]}>
+          {t(Platform.OS === 'android' ? 'pro-account-note-android' : 'pro-account-note-ios')}
+        </Text>
+        {privacyOptionsRequired && !isPro ? (
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push('/upgrade')}
-            style={[styles.upgrade, { backgroundColor: colors.accent }]}>
-            <Text style={[styles.upgradeText, { color: colors.onAccent }]}>{t('upgrade-to-pro')}</Text>
+            onPress={() => void adsService.showPrivacyOptions().catch(() => undefined)}
+            style={[styles.eraseButton, { borderColor: colors.border }]}>
+            <Text style={[styles.upgradeText, { color: colors.text }]}>{t('ad-privacy-choices')}</Text>
           </Pressable>
-        )}
+        ) : null}
+        {supportId ? (
+          <View style={styles.supportRow}>
+            <View style={styles.supportText}>
+              <Text style={[styles.optionText, { color: colors.text }]}>{t('support-id')}</Text>
+              <Text selectable style={[styles.description, { color: colors.textMuted }]}>
+                {supportId}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('copy-support-id')}
+              onPress={() => void copySupportId()}
+              style={[styles.eraseButton, styles.copyButton, { borderColor: colors.border }]}>
+              <Text style={[styles.upgradeText, { color: colors.text }]}>{copied ? t('copied') : t('copy')}</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
 
       <View style={[styles.group, { borderTopColor: colors.border }]}>
@@ -225,6 +306,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     borderRadius: 18,
     marginTop: 8,
+  },
+  planButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 12,
+    marginBottom: 8,
+  },
+  supportRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 8,
+  },
+  supportText: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  copyButton: {
+    marginTop: 0,
   },
   eraseButton: {
     alignSelf: 'flex-start',

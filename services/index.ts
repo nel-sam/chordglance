@@ -1,18 +1,29 @@
 import { DEV_FORCE_PRO } from '../config/dev';
+import { adMobSdk, interstitialUnitId } from './adMob';
+import { AdsService } from './ads';
 import { bundledSongs } from '../state/data';
 import { FavoritesService } from './favoritesService';
 import { DevFlagEntitlementSource, PremiumService } from './premium';
+import { revenueCatApiKey, revenueCatClient } from './purchases';
+import { RevenueCatEntitlementSource } from './revenueCat';
 import { SetlistService } from './setlistService';
 import { SettingsService } from './settingsService';
 import { SongService } from './songService';
 import { appStorage } from './storage';
 
-// App-wide service instances. To sell Pro, swap DevFlagEntitlementSource for a purchase-backed source.
-export const premiumService = new PremiumService(new DevFlagEntitlementSource(DEV_FORCE_PRO));
+// App-wide service instances.
+const devSource = new DevFlagEntitlementSource(DEV_FORCE_PRO);
+/** Pro bought through RevenueCat. Null while the development flag unlocks Pro instead. */
+export const revenueCat = devSource.getEntitlements().size > 0
+  ? null
+  : new RevenueCatEntitlementSource(revenueCatApiKey() ? revenueCatClient : null, revenueCatApiKey());
+export const premiumService = new PremiumService(revenueCat ?? devSource);
 export const settingsService = new SettingsService(appStorage);
 export const songService = new SongService(appStorage, premiumService, bundledSongs);
 export const setlistService = new SetlistService(appStorage, premiumService);
 export const favoritesService = new FavoritesService(appStorage);
+/** Ads for Free users. AdsController starts and stops it as the Pro status changes. */
+export const adsService = new AdsService(adMobSdk, interstitialUnitId, appStorage);
 
 songService.onSongDeleted((songId) => {
   void setlistService.removeSongEverywhere(songId);
@@ -37,6 +48,8 @@ export async function eraseAllData(): Promise<void> {
 }
 
 export function loadAppData(): Promise<void> {
+  // Pro status arrives on its own; the app does not wait for the store.
+  revenueCat?.start();
   loading ??= Promise.all([
     settingsService.load(),
     songService.load(),

@@ -9,6 +9,7 @@ import { Fonts } from '../constants/theme';
 import useCachedResources from '../hooks/useCachedResources';
 import useReducedMotion from '../hooks/useReducedMotion';
 import useTheme from '../hooks/useTheme';
+import { AdsController } from '../state/ads';
 import { PremiumProvider } from '../state/PremiumProvider';
 import '../translations/i18n';
 
@@ -56,10 +57,6 @@ export default function RootLayout() {
               <Stack.Screen name="songs/[id]" options={{ headerShown: false }} />
               {/* Every other screen gets a back button, even when opened directly (deep link). */}
               <Stack.Screen name="settings" options={{ title: t('settings'), headerLeft: () => <BackButton /> }} />
-              <Stack.Screen
-                name="upgrade"
-                options={{ title: t('pro-screen-title'), presentation: 'modal', headerLeft: () => <BackButton variant="close" /> }}
-              />
               <Stack.Screen name="setlists/index" options={{ title: t('setlists'), headerLeft: () => <BackButton /> }} />
               <Stack.Screen name="setlists/[id]" options={{ headerLeft: () => <BackButton fallback="/setlists" /> }} />
               <Stack.Screen name="modal" options={{ presentation: 'modal', headerLeft: () => <BackButton variant="close" /> }} />
@@ -67,6 +64,7 @@ export default function RootLayout() {
             </Stack>
           </ThemeProvider>
           <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+          <AdsController />
         </PremiumProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

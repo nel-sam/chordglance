@@ -199,10 +199,10 @@ describe('Settings', () => {
   });
 
   it('shows the Free plan with a way to upgrade', async () => {
-    const app = renderApp('/settings');
-    expect(await screen.findByText('ChordGlance Free')).toBeTruthy();
-    fireEvent.press(screen.getByText('Upgrade to Pro'));
-    await waitFor(() => expect(app.getPathname()).toBe('/upgrade'));
+    renderApp('/settings');
+    expect(await screen.findByText('Chord Glance Free')).toBeTruthy();
+    expect(screen.getByText('Upgrade to Pro')).toBeTruthy();
+    expect(screen.getByText('Restore purchases')).toBeTruthy();
   });
 
   it('closes the erase warning from outside the sheet without erasing', async () => {

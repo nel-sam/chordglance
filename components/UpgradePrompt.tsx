@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { ReactNode, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, StyleSheet } from 'react-native';
@@ -6,6 +5,7 @@ import { Modal, Pressable, StyleSheet } from 'react-native';
 import Colors from '../constants/Colors';
 import useColorScheme from '../hooks/useColorScheme';
 import { FeatureId, FREE_CUSTOM_SONG_LIMIT } from '../services/premium';
+import { openPaywall } from '../state/paywall';
 import { Text, View } from './Themed';
 
 function featureKey(featureId: FeatureId) {
@@ -19,7 +19,7 @@ export function UpgradePrompt({ feature, onDismiss }: { feature: FeatureId | nul
 
   function upgrade() {
     onDismiss();
-    router.push('/upgrade');
+    void openPaywall();
   }
 
   return (
