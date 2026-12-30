@@ -10,7 +10,7 @@ export const REVENUECAT_API_KEYS = {
 } as const;
 
 /** The RevenueCat entitlement that unlocks Pro. Both stores' products are attached to it. */
-export const PRO_ENTITLEMENT_ID = 'pro';
+export const PRO_ENTITLEMENT_ID = 'chordglance_pro';
 
 /**
  * AdMob app and ad unit IDs. Release builds only: development builds always use Google's test

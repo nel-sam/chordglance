@@ -8,7 +8,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "prebuild": "expo prebuild",
-    "test": "jest"
+    "test": "jest",
+    "release-android": "eas build --platform android --profile production && eas submit --platform android --latest",
+    "release-ios": "eas build --platform ios --profile production && eas submit --platform ios --latest"
   },
   "jest": {
     "preset": "jest-expo",

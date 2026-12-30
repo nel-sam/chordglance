@@ -58,9 +58,14 @@ export function Text(props: TextProps) {
   );
 }
 
+/**
+ * A plain View. It paints a background only when given lightColor or darkColor: screens get theirs
+ * from the navigator, and a default fill would show as a band inside dialogs, cards and sheets.
+ */
 export function View(props: ViewProps) {
   const { style, lightColor, darkColor, ...otherProps } = props;
-  const backgroundColor = useThemeColor({ light: lightColor, dark: darkColor }, 'background');
+  const scheme = useColorScheme();
+  const backgroundColor = scheme === 'dark' ? darkColor : lightColor;
 
-  return <DefaultView style={[{ backgroundColor }, style]} {...otherProps} />;
+  return <DefaultView style={[backgroundColor ? { backgroundColor } : null, style]} {...otherProps} />;
 }

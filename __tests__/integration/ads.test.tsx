@@ -14,7 +14,7 @@ type MockAd = { show: jest.Mock };
 const interstitials = (GoogleAds as unknown as { __interstitials: MockAd[] }).__interstitials;
 
 function info(pro: boolean): CustomerInfo {
-  return { entitlements: { active: pro ? { pro: { identifier: 'pro' } } : {}, all: {} } } as unknown as CustomerInfo;
+  return { entitlements: { active: pro ? { chordglance_pro: { identifier: 'chordglance_pro' } } : {}, all: {} } } as unknown as CustomerInfo;
 }
 
 beforeEach(async () => {

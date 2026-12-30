@@ -5,7 +5,7 @@ import { ALL_PRO_FEATURES, PremiumService } from '../premium';
 import { PurchasesClient, RevenueCatEntitlementSource } from '../revenueCat';
 
 function info(pro: boolean): CustomerInfo {
-  return { entitlements: { active: pro ? { pro: { identifier: 'pro' } } : {}, all: {} } } as unknown as CustomerInfo;
+  return { entitlements: { active: pro ? { chordglance_pro: { identifier: 'chordglance_pro' } } : {}, all: {} } } as unknown as CustomerInfo;
 }
 
 function fakeClient(answer: Promise<CustomerInfo> = Promise.resolve(info(false))) {

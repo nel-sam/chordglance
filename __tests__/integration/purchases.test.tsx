@@ -11,7 +11,7 @@ import { renderApp, resetAppData } from '../../test-utils/renderApp';
 jest.mock('../../config/dev', () => ({ DEV_FORCE_PRO: false }));
 
 function info(pro: boolean): CustomerInfo {
-  return { entitlements: { active: pro ? { pro: { identifier: 'pro' } } : {}, all: {} } } as unknown as CustomerInfo;
+  return { entitlements: { active: pro ? { chordglance_pro: { identifier: 'chordglance_pro' } } : {}, all: {} } } as unknown as CustomerInfo;
 }
 
 beforeEach(async () => {
@@ -26,7 +26,7 @@ describe('Buying Pro', () => {
     renderApp('/settings');
     fireEvent.press(await screen.findByText('Upgrade to Pro'));
     await waitFor(() =>
-      expect(RevenueCatUI.presentPaywallIfNeeded).toHaveBeenCalledWith({ requiredEntitlementIdentifier: 'pro' }),
+      expect(RevenueCatUI.presentPaywallIfNeeded).toHaveBeenCalledWith({ requiredEntitlementIdentifier: 'chordglance_pro' }),
     );
   });
 

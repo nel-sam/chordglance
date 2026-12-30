@@ -17,7 +17,7 @@ export function hasPro(info: CustomerInfo): boolean {
 }
 
 /**
- * Pro from RevenueCat's `pro` entitlement, with an anonymous RevenueCat user (the app has no
+ * Pro from RevenueCat's `chordglance_pro` entitlement, with an anonymous RevenueCat user (the app has no
  * accounts). RevenueCat keeps the last known status on the device, and tells us about purchases,
  * restores and refunds as they happen. The status is not known until RevenueCat first answers:
  * ads must wait for isReady() so a Pro user never sees one.
